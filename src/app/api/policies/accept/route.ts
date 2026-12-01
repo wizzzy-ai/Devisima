@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { recordPolicyAcceptance } from "@/lib/policy-acceptance";
 
-const validPolicyTypes = ["TERMS", "PRIVACY", "COOKIES", "REFUND_POLICY"] as const;
+const validPolicyTypes = ["TERMS", "PRIVACY", "COOKIES"] as const;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();

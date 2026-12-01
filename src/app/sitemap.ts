@@ -25,7 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
   ]);
 
-  const staticPaths = ["/", "/marketplace", "/categories", "/deals", "/resources", "/seller-guide", "/contact", "/refund-policy"];
+  const staticPaths = ["/", "/marketplace", "/categories", "/deals", "/resources", "/seller-guide", "/contact", "/terms", "/refund-policy"];
   return [
     ...staticPaths.map((path) => ({ url: new URL(path, baseUrl).toString() })),
     ...categories.map((category) => ({

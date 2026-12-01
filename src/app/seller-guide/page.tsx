@@ -82,7 +82,7 @@ export default function SellerGuidePage() {
           <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
             <h2 className="text-2xl font-semibold text-foreground">5. Buyer support and refunds</h2>
             <p className="mt-4 leading-7 text-muted-foreground">
-              Keep your listing, files, and documentation accurate, and respond constructively to legitimate product questions. Buyers submit refund requests from their purchase details. A request is reviewed against the listing, purchase, and <Link href="/refund-policy" className="font-semibold text-primary underline-offset-4 hover:underline">Refund Policy</Link>; it is not automatically approved when submitted.
+              Keep your listing, files, and documentation accurate, and respond constructively to legitimate product questions. Buyers submit refund requests from their purchase details. Each request is reviewed and is not automatically approved when submitted.
             </p>
             <p className="mt-3 leading-7 text-muted-foreground">
               Completed refunds can affect seller earnings and payout balances. Do not retaliate against a buyer for raising a genuine issue. Contact Devisima Support if a buyer report or payment issue needs platform assistance.

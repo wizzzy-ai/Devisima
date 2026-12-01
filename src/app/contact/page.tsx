@@ -44,7 +44,7 @@ export default function ContactPage() {
           </p>
         </section>
 
-        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+        <section className="mt-6 grid gap-4 sm:grid-cols-2">
           <Link href="/resources#payments" className="group rounded-2xl border border-border bg-card p-5 hover:border-primary/40">
             <h2 className="font-semibold text-foreground">Payment help</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">What to do when checkout is pending, failed, or missing from your purchases.</p>
@@ -54,11 +54,6 @@ export default function ContactPage() {
             <h2 className="font-semibold text-foreground">Purchases and downloads</h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">Open a verified purchase, download files, or submit a refund request.</p>
             <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">Go to purchases <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
-          </Link>
-          <Link href="/refund-policy" className="group rounded-2xl border border-border bg-card p-5 hover:border-primary/40">
-            <h2 className="font-semibold text-foreground">Refund policy</h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">Review eligibility, what to include, and how refund requests are considered.</p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">Read policy <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
           </Link>
         </section>
       </div>

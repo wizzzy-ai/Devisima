@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/lib/db/prisma";
 import { verifyPaystackTransaction } from "@/lib/payments/paystack";
+import { normalizeTwelveAIPaymentStatus, verifyTwelveAIPayment } from "@/lib/payments/twelveai";
 import { MARKETPLACE_CURRENCY_MINOR_UNITS } from "@/lib/marketplace/config";
 import { getMarketplaceSettings } from "@/lib/earnings/balance";
 import { writeFinancialAudit } from "@/lib/payouts/audit";
@@ -9,12 +10,28 @@ import { notifyUser } from "@/lib/payouts/notifications";
 import { createNotification, sendNotificationEmail } from "@/lib/notifications";
 import { releaseCouponUsage } from "@/lib/coupons";
 
-export async function confirmPaystackPayment(reference: string) {
+type VerifiedPayment = {
+  reference: string;
+  status: "success" | "failed" | "pending";
+  amount: number;
+  currency: string;
+  paidAt?: Date;
+  transactionId?: string;
+  feeMinor?: bigint;
+  netMinor?: bigint;
+};
+
+async function confirmVerifiedPayment(
+  reference: string,
+  provider: "PAYSTACK" | "TWELVEAI",
+  verify: (reference: string) => Promise<VerifiedPayment>,
+) {
   const payment = await db.payment.findUnique({
     where: { providerReference: reference },
     select: {
       id: true,
       providerReference: true,
+      provider: true,
       amountMinor: true,
       currency: true,
       status: true,
@@ -22,11 +39,12 @@ export async function confirmPaystackPayment(reference: string) {
     },
   });
   if (!payment) return { status: "not_found" as const };
+  if (payment.provider !== provider) return { status: "invalid" as const, orderId: payment.order.id };
   if (payment.status === "SUCCESS" && payment.order.status === "PAID") return { status: "paid" as const, orderId: payment.order.id };
 
-  const providerTransaction = await verifyPaystackTransaction(reference);
+  const providerTransaction = await verify(reference);
   if (providerTransaction.reference !== payment.providerReference) return { status: "invalid" as const, orderId: payment.order.id };
-  if (providerTransaction.status === "failed" || providerTransaction.status === "abandoned") {
+  if (providerTransaction.status === "failed") {
     const failed = await db.$transaction(async (tx) => {
       const transition = await tx.order.updateMany({ where: { id: payment.order.id, status: { notIn: ["PAID", "FAILED"] } }, data: { status: "FAILED" } });
       if (!transition.count) return false;
@@ -62,9 +80,18 @@ export async function confirmPaystackPayment(reference: string) {
       return { status: current?.status === "PAID" ? "paid" as const : "pending" as const, notifyEmail: false };
     }
 
-    const paidAt = new Date();
+    const paidAt = providerTransaction.paidAt ?? new Date();
     const settings = await getMarketplaceSettings(tx);
-    await tx.payment.update({ where: { id: payment.id }, data: { status: "SUCCESS", paidAt } });
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "SUCCESS",
+        paidAt,
+        providerTransactionId: providerTransaction.transactionId ?? undefined,
+        providerFeeMinor: providerTransaction.feeMinor ?? undefined,
+        providerNetMinor: providerTransaction.netMinor ?? undefined,
+      },
+    });
     await createNotification(tx, {
       userId: payment.order.userId,
       type: "ORDER_PAID",
@@ -132,4 +159,51 @@ export async function confirmPaystackPayment(reference: string) {
     link: "/purchases",
   });
   return { status: result.status, orderId: payment.order.id };
+}
+
+export function confirmPaystackPayment(reference: string) {
+  return confirmVerifiedPayment(reference, "PAYSTACK", async (paymentReference) => {
+    const transaction = await verifyPaystackTransaction(paymentReference);
+    return {
+      reference: transaction.reference,
+      status: transaction.status === "success" ? "success" : transaction.status === "failed" || transaction.status === "abandoned" ? "failed" : "pending",
+      amount: transaction.amount,
+      currency: transaction.currency,
+    };
+  });
+}
+
+export function confirmTwelveAIPayment(reference: string) {
+  return confirmVerifiedPayment(reference, "TWELVEAI", async (paymentReference) => {
+    const transaction = await verifyTwelveAIPayment(paymentReference);
+    const paidAt = transaction.paid_at ? new Date(transaction.paid_at) : undefined;
+    const feeMinor = typeof transaction.fee === "number" && Number.isSafeInteger(transaction.fee) && transaction.fee >= 0
+      ? BigInt(transaction.fee)
+      : undefined;
+    const netMinor = typeof transaction.net === "number" && Number.isSafeInteger(transaction.net) && transaction.net >= 0
+      ? BigInt(transaction.net)
+      : undefined;
+    return {
+      reference: transaction.reference,
+      status: normalizeTwelveAIPaymentStatus(transaction.status),
+      amount: transaction.amount,
+      currency: transaction.currency,
+      paidAt: paidAt && Number.isFinite(paidAt.getTime()) ? paidAt : undefined,
+      transactionId: transaction.transaction_id === undefined && transaction.id === undefined
+        ? undefined
+        : String(transaction.transaction_id ?? transaction.id),
+      feeMinor,
+      netMinor,
+    };
+  });
+}
+
+export async function confirmPayment(reference: string) {
+  const payment = await db.payment.findUnique({
+    where: { providerReference: reference },
+    select: { provider: true },
+  });
+  if (!payment) return { status: "not_found" as const };
+  if (payment.provider === "TWELVEAI") return confirmTwelveAIPayment(reference);
+  return confirmPaystackPayment(reference);
 }

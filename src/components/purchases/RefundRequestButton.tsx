@@ -52,10 +52,10 @@ export function RefundRequestButton({ purchaseId, orderReference }: { purchaseId
       </div>
 
       <p className="mt-2 text-sm leading-6 text-[#697579]">
-        Submit a review request for {orderReference}. Devisima will assess the request against your purchase and the refund policy before approving any reversal.
+        Submit a review request for {orderReference}. Devisima reviews requests before approving any reversal.
       </p>
       <p className="mt-2 text-sm leading-6 text-[#697579]">
-        Submitting a request does not itself reverse the payment. Read the <Link href="/refund-policy" className="font-semibold text-[#0F4C5C] underline-offset-4 hover:underline">Refund Policy</Link> or <Link href="/contact" className="font-semibold text-[#0F4C5C] underline-offset-4 hover:underline">contact support</Link> for help.
+        Submitting a request does not itself reverse the payment. <Link href="/contact" className="font-semibold text-[#0F4C5C] underline-offset-4 hover:underline">Contact support</Link> for help.
       </p>
 
       <textarea

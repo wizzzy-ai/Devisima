@@ -4,8 +4,38 @@ import { verifyPaystackTransaction } from "@/lib/payments/paystack";
 import { confirmPaystackPayment } from "@/lib/payments/fulfill-order";
 import { reconcileSuccessfulRefundEarnings } from "@/lib/earnings/refunds";
 import { detectPaymentRisk, detectPayoutRisk } from "@/lib/security/risk-detection";
+import { createHmac } from "node:crypto";
+import { isFreshTwelveAITimestamp, validTwelveAIWebhookSignature } from "@/lib/payments/twelveai-webhook";
+import { normalizeTwelveAIPaymentStatus } from "@/lib/payments/twelveai";
 
 describe("Payment Processing Tests", () => {
+  describe("TwelveAI webhook security", () => {
+    it("validates signatures against the exact raw body", () => {
+      const rawBody = '{"event":"charge.success","data":{"reference":"TW-test-123"}}';
+      const secret = "test-webhook-secret";
+      const signature = createHmac("sha512", secret).update(rawBody).digest("hex");
+
+      expect(validTwelveAIWebhookSignature(rawBody, signature, secret)).toBe(true);
+      expect(validTwelveAIWebhookSignature(`${rawBody} `, signature, secret)).toBe(false);
+      expect(validTwelveAIWebhookSignature(rawBody, "invalid", secret)).toBe(false);
+    });
+
+    it("rejects stale or malformed webhook timestamps", () => {
+      const now = 1_800_000_000_000;
+
+      expect(isFreshTwelveAITimestamp("1800000000", now)).toBe(true);
+      expect(isFreshTwelveAITimestamp("1799999000", now)).toBe(false);
+      expect(isFreshTwelveAITimestamp("not-a-timestamp", now)).toBe(false);
+    });
+
+    it("normalizes successful, failed, and cancelled verification statuses", () => {
+      expect(normalizeTwelveAIPaymentStatus("successful")).toBe("success");
+      expect(normalizeTwelveAIPaymentStatus("failed")).toBe("failed");
+      expect(normalizeTwelveAIPaymentStatus("cancelled")).toBe("failed");
+      expect(normalizeTwelveAIPaymentStatus("pending")).toBe("pending");
+    });
+  });
+
   describe("Payment Verification", () => {
     it("should verify a successful Paystack transaction", async () => {
       const reference = "PS-test-123";

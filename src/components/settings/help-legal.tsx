@@ -81,16 +81,6 @@ export function HelpLegal() {
             <ExternalLink className="h-4 w-4 text-muted-foreground" />
           </Link>
 
-          <Link href="/refund-policy" className="flex w-full items-center justify-between rounded-xl border border-border bg-background px-4 py-3 text-left transition hover:bg-muted">
-            <div className="flex items-center gap-3">
-              <FileText className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <p className="font-medium text-foreground">Refund Policy</p>
-                <p className="text-xs text-muted-foreground">Our refund terms</p>
-              </div>
-            </div>
-            <ExternalLink className="h-4 w-4 text-muted-foreground" />
-          </Link>
         </div>
       </div>
     </div>

@@ -11,7 +11,7 @@ function getScreenshotUrl(siteUrl: string) {
     url.search = "";
     url.hash = "";
     const homePageUrl = encodeURIComponent(url.toString());
-    return `https://api.microlink.io/?url=${homePageUrl}&screenshot=true&meta=false&embed=screenshot.url&viewport.width=1440&viewport.height=900&viewport.deviceScaleFactor=2&waitUntil=load&waitForTimeout=8000`;
+    return `https://api.microlink.io/?url=${homePageUrl}&screenshot=true&meta=false&embed=screenshot.url&waitUntil=load&waitForTimeout=8000`;
   } catch {
     return null;
   }
@@ -34,14 +34,15 @@ export function WebsitePreview({
   const [failed, setFailed] = useState(!screenshot);
 
   if (failed) {
-    return effectiveFallback ? (
+    if (fallbackSrc) {
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={effectiveFallback} alt={`${title} preview`} className={className} />
-    ) : (
-      <div className={`${className} flex items-center justify-center bg-[#f7f9f7] p-4 text-center text-xs text-muted-foreground`}>
-        Website preview unavailable
-      </div>
-    );
+      return <img src={fallbackSrc} alt={title} className={className} />;
+    }
+    if (effectiveFallback) {
+      // eslint-disable-next-line @next/next/no-img-element
+      return <img src={effectiveFallback} alt={`${title} preview`} className={className} />;
+    }
+    return <div className={`${className} flex items-center justify-center bg-muted p-4 text-center text-sm text-muted-foreground`}>Website preview unavailable</div>;
   }
 
   return (

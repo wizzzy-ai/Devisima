@@ -6,7 +6,6 @@ import { PolicyModal } from "@/components/policies/PolicyModal";
 import SquishSwitch from "@/components/ui/SquishSwitch";
 import { SELLER_AGREEMENT_CONTENT } from "@/lib/policies/seller-agreement";
 import { COMMISSION_RULES_CONTENT } from "@/lib/policies/commission-rules";
-import { REFUND_POLICY_CONTENT } from "@/lib/policies/refund-policy";
 import { PAYOUT_TERMS_CONTENT } from "@/lib/policies/payout-terms";
 
 type SellerData = {
@@ -91,7 +90,7 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
   const [activeTab, setActiveTab] = useState<"profile" | "store" | "payout" | "notifications">("profile");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [activePolicy, setActivePolicy] = useState<"seller-agreement" | "commission-rules" | "refund-policy" | "payout-terms" | null>(null);
+  const [activePolicy, setActivePolicy] = useState<"seller-agreement" | "commission-rules" | "payout-terms" | null>(null);
 
   const [profileData, setProfileData] = useState({
     name: seller.name || "",
@@ -757,18 +756,6 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
                   <div>
-                    <p className="font-medium text-foreground">Refund Policy</p>
-                    <p className="text-xs text-muted-foreground">See policy for details</p>
-                  </div>
-                  <button
-                    onClick={() => setActivePolicy("refund-policy")}
-                    className="text-sm text-primary hover:underline"
-                  >
-                    View
-                  </button>
-                </div>
-                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                  <div>
                     <p className="font-medium text-foreground">Payout Terms</p>
                     <p className="text-xs text-muted-foreground">Weekly payouts (threshold pending)</p>
                   </div>
@@ -866,16 +853,6 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
         lastUpdated="2026-10-10"
       >
         {COMMISSION_RULES_CONTENT}
-      </PolicyModal>
-
-      <PolicyModal
-        isOpen={activePolicy === "refund-policy"}
-        onClose={() => setActivePolicy(null)}
-        title="Refund Policy"
-        effectiveDate="2026-10-10"
-        lastUpdated="2026-10-10"
-      >
-        {REFUND_POLICY_CONTENT}
       </PolicyModal>
 
       <PolicyModal

@@ -1,21 +1,13 @@
-import { Prisma, PolicyType } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 
 export const POLICY_VERSIONS = {
   TERMS: "2026-10-10",
   PRIVACY: "2026-10-10",
   COOKIES: "2026-10-10",
-  REFUND_POLICY: "2026-10-10",
 } as const;
 
-const POLICY_TYPES = [
-  "TERMS",
-  "PRIVACY",
-  "COOKIES",
-  "REFUND_POLICY",
-] as const satisfies readonly PolicyType[];
-
-export type PolicyTypeValue = (typeof POLICY_TYPES)[number];
+export type PolicyTypeValue = "TERMS" | "PRIVACY" | "COOKIES";
 
 export async function recordPolicyAcceptance({
   userId,

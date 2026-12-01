@@ -23,7 +23,11 @@ export default async function AdminSellerApplicationsPage() {
           name: true,
           email: true,
           termsAcceptedAt: true,
-          policyAcceptances: { orderBy: { acceptedAt: "desc" }, select: { policyType: true, version: true, acceptedAt: true, source: true } },
+          policyAcceptances: {
+            where: { policyType: { in: ["TERMS", "PRIVACY", "COOKIES"] } },
+            orderBy: { acceptedAt: "desc" },
+            select: { policyType: true, version: true, acceptedAt: true, source: true },
+          },
         },
       },
       reviewedBy: { select: { name: true } },

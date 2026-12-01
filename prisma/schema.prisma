@@ -53,6 +53,13 @@ enum AuditAction {
   ADMIN_NOTE_ADDED
 }
 
+enum PolicyType {
+  TERMS
+  PRIVACY
+  COOKIES
+  REFUND_POLICY
+}
+
 enum ProductStatus {
   DRAFT
   PENDING_REVIEW
@@ -107,6 +114,7 @@ enum PaymentStatus {
 
 enum PaymentProvider {
   PAYSTACK
+  TWELVEAI
 }
 
 enum SellerTransactionType {
@@ -193,13 +201,6 @@ enum NotificationType {
   REFUND_COMPLETED
   COUPON_CREATED
   SYSTEM
-}
-
-enum PolicyType {
-  TERMS
-  PRIVACY
-  COOKIES
-  REFUND_POLICY
 }
 
 model User {
@@ -720,6 +721,9 @@ model Payment {
   currency          String          @default("NGN")
   status            PaymentStatus   @default(PENDING)
   authorizationUrl  String?         @db.Text
+  providerTransactionId String?
+  providerFeeMinor  BigInt?
+  providerNetMinor  BigInt?
   paidAt            DateTime?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt

@@ -6,7 +6,7 @@ import { Navbar } from "@/components/layout/Navbar";
 
 export const metadata: Metadata = {
   title: "Buyer Help | Devisima",
-  description: "Help with Devisima purchases, product licenses, downloads, payments, and refunds.",
+  description: "Help with Devisima purchases, product licenses, downloads, payments, and support.",
 };
 
 export default function ResourcesPage() {
@@ -22,7 +22,7 @@ export default function ResourcesPage() {
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#35D0BA]">Devisima help</p>
             <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">Buyer guide</h1>
             <p className="mt-4 max-w-2xl text-lg leading-8 text-white/75">
-              Find out how payment confirmation, licenses, protected downloads, and refund requests work.
+              Find out how payment confirmation, licenses, protected downloads, and buyer support work.
             </p>
           </div>
         </header>
@@ -31,7 +31,7 @@ export default function ResourcesPage() {
           <a href="#buying" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Buying</a>
           <a href="#licenses" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Licenses</a>
           <a href="#downloads" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Downloads</a>
-          <a href="#refunds" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Refunds</a>
+          <a href="#refunds" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Refunds &amp; payment issues</a>
           <a href="#payments" className="rounded-full border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Payment help</a>
         </nav>
 
@@ -72,12 +72,12 @@ export default function ResourcesPage() {
           </section>
 
           <section id="refunds" className="scroll-mt-8 rounded-2xl border border-border bg-card p-6 sm:p-8">
-            <h2 className="text-2xl font-semibold text-foreground">Refund requests</h2>
+            <h2 className="text-2xl font-semibold text-foreground">Refunds and payment issues</h2>
             <p className="mt-4 leading-7 text-muted-foreground">
-              Open the relevant item in <Link href="/purchases" className="font-semibold text-primary underline-offset-4 hover:underline">Purchases</Link>, explain the issue in the refund request form, and submit it for review. Include useful details such as what went wrong and any relevant error message. Do not send passwords or full card details.
+              All completed purchases are final, and Devisima generally does not offer refunds, returns, or exchanges after a successful payment. This does not limit consumer rights that cannot legally be excluded. Read the full <Link href="/refund-policy" className="font-semibold text-primary underline-offset-4 hover:underline">No Refunds Policy</Link>.
             </p>
             <p className="mt-3 leading-7 text-muted-foreground">
-              Submitting a request records it for review; it does not itself approve a refund or reverse a payment. Eligibility and possible outcomes are described in the <Link href="/refund-policy" className="font-semibold text-primary underline-offset-4 hover:underline">Refund Policy</Link>. For updates or help with a request, <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">contact support</Link> with your order reference.
+              For duplicate or unauthorized charges, a missing purchase, or a product delivery problem, contact <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">support</Link> with your order reference. We investigate these reports in accordance with applicable law and payment-provider procedures.
             </p>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
               If Paystack confirms a charge but Devisima has not confirmed the purchase, <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">contact support</Link> with the payment reference before trying to pay again.

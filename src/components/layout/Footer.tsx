@@ -20,13 +20,13 @@ export function Footer() {
     ],
     resources: [
       { name: "Buyer Help", href: "/resources#buying" },
-      { name: "Downloads & Refunds", href: "/resources#downloads" },
+      { name: "Downloads & Buyer Support", href: "/resources#downloads" },
       { name: "Contact Support", href: "/contact" },
-      { name: "Refund Policy", href: "/refund-policy" },
     ],
     company: [
       { name: "Contact", href: "/contact" },
       { name: "Terms", href: "/terms" },
+      { name: "No Refunds Policy", href: "/refund-policy" },
       { name: "Privacy", href: "/privacy" },
     ],
   };
@@ -154,12 +154,6 @@ export function Footer() {
             >
               Cookie Settings
             </button>
-            <Link
-              href="/refund-policy"
-              className="text-sm text-muted-foreground transition-colors hover:text-primary"
-            >
-              Refund Policy
-            </Link>
           </div>
         </div>
       </div>

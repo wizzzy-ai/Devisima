@@ -99,15 +99,14 @@ The following documents must be reviewed by a qualified Nigerian lawyer:
 - NDPR compliance for tracking technologies
 - Third-party cookie usage
 
-### 4. Refund Policy
+### 4. Refund Request Handling
 **Review Points**:
 - Compliance with mandatory consumer rights under Nigerian law
-- Whether any refund restrictions conflict with statutory rights
-- Timeframes for refund processing
-- Evidence requirements for refunds
+- Refund processing requirements and timeframes
+- Information required to review a request
 - Seller recovery rights
 - Chargeback handling procedures
-- Digital product refund limitations vs. consumer rights
+- Digital product complaints and consumer rights
 
 ### 5. Seller Agreement
 **Review Points**:
@@ -208,7 +207,7 @@ The following documents must be reviewed by a qualified Nigerian lawyer:
 - ⚠️ Escrow arrangement for holding funds
 
 ### Legal Review Priority
-1. Refund Policy - Must not conflict with mandatory consumer rights
+1. Refund handling - Must respect mandatory consumer rights
 2. Seller Agreement - Liability and indemnification clauses
 3. Terms of Service - Platform liability for seller products
 4. Privacy Policy - NDPR compliance
@@ -222,3 +221,51 @@ The following documents must be reviewed by a qualified Nigerian lawyer:
 4. Adjust payout workflow based on Paystack capabilities
 5. Implement any additional compliance measures required
 6. Document the final confirmed integration approach
+
+## TwelveAI Business test-mode checkout
+
+TwelveAI is an additional checkout option; Paystack remains the default and its existing keys, routes, and payout configuration are unchanged. TwelveAI initialization is hard-restricted to `TWELVEAI_MODE=test` and a `tw_test_` secret key. Do not configure a live TwelveAI key or enable live payments as part of this integration.
+
+### Server environment
+
+Set these values in local development or an isolated staging environment:
+
+```env
+TWELVEAI_SECRET_KEY=tw_test_...
+TWELVEAI_PUBLIC_KEY=tw_pub_test_...
+TWELVEAI_MODE=test
+TWELVEAI_WEBHOOK_SECRET=...
+```
+
+`TWELVEAI_SECRET_KEY` and `TWELVEAI_WEBHOOK_SECRET` are server-only. `TWELVEAI_PUBLIC_KEY` is listed for the provider's test key pair but is not needed by Devisima's hosted-checkout API. Do not rename any of these to `NEXT_PUBLIC_*`. Apply database migrations with `npm run db:deploy`.
+
+The checkout sends the authenticated buyer email and server-calculated order total (converted from NGN to kobo), a unique payment reference, the same-origin `/checkout/callback` URL, and internal order metadata to TwelveAI. TwelveAI checkout is shown only when a test secret key and test mode are configured. The callback and `/api/payments/verify` endpoint confirm payment with TwelveAI; the signed webhook endpoint `/api/payments/twelveai/webhook` also verifies the transaction with TwelveAI before fulfillment. Both feed the existing atomic order, purchase, download-access, sales, and earnings flow. Duplicate events/repeated confirmation do not create duplicate purchase or seller ledger rows. The 15% commission and 85% seller allocation remain in Devisima's fulfillment ledger; no split or payout is sent by test-mode payment initialization.
+
+### Purchase and security test steps
+
+1. Use a disposable database and a non-production app origin. Configure the test-only environment values above, run `npm run db:deploy`, then start the app with `npm run dev`.
+2. In TwelveAI's test dashboard, configure the webhook URL as `https://<reachable-test-origin>/api/payments/twelveai/webhook` and obtain its webhook signing secret for `TWELVEAI_WEBHOOK_SECRET`. A local app needs a temporary HTTPS tunnel for provider-delivered webhooks.
+3. Sign in as a buyer, add a published digital product, open checkout, select **TwelveAI (Test)**, and accept the product terms.
+4. Complete checkout with test card `4084 0840 8408 4081`, any CVV, a future expiry, and OTP `123456`. Confirm the order is paid, exactly one purchase/download entitlement exists, the product sales count changes once, and seller earnings show the existing 15% commission / 85% allocation. Download the file as the buyer, then confirm a different account cannot download it.
+5. Test a declined/failed attempt using the failure scenario provided by the TwelveAI test dashboard. Confirm the order does not grant a purchase or download, the payment is marked failed after server verification, and the cart remains available. Close/cancel a separate hosted checkout and confirm its redirect alone never grants access; verify the status again from Devisima.
+6. Re-run server verification for a successful reference through the pending payment page's **Check payment again** action. Confirm repeated verification leaves one purchase, one seller sale ledger row per order item, and one sales increment.
+7. For webhook signature and duplicate-delivery checks, use an already-successful test reference. This PowerShell snippet signs the exact JSON body with the configured webhook secret and posts the same event twice:
+
+   ```powershell
+   $env:TWELVEAI_TEST_BODY = '{"event":"charge.success","data":{"reference":"TW-REPLACE-WITH-TEST-REFERENCE"}}'
+   $env:TWELVEAI_TEST_TIMESTAMP = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
+   $env:TWELVEAI_TEST_EVENT_ID = [guid]::NewGuid().ToString()
+   $signature = node -e "const c=require('node:crypto');process.stdout.write(c.createHmac('sha512',process.env.TWELVEAI_WEBHOOK_SECRET).update(process.env.TWELVEAI_TEST_BODY).digest('hex'))"
+   $headers = @{
+     'x-twelveai-signature' = $signature
+     'x-twelveai-timestamp' = $env:TWELVEAI_TEST_TIMESTAMP
+     'x-twelveai-event-id' = $env:TWELVEAI_TEST_EVENT_ID
+   }
+   1..2 | ForEach-Object {
+     Invoke-RestMethod -Uri 'http://localhost:3000/api/payments/twelveai/webhook' -Method Post -ContentType 'application/json' -Headers $headers -Body $env:TWELVEAI_TEST_BODY
+   }
+   ```
+
+   Both calls should be acknowledged; verify the purchase, seller earning, and sales count remain single. To test signature rejection, repeat with an incorrect `x-twelveai-signature` and expect HTTP 401. To test stale-event rejection, change the timestamp to a value more than five minutes old and expect HTTP 401.
+
+8. Run `npx prisma validate`, `npx tsc --noEmit`, and ESLint on the changed TypeScript files. Do not use real card details or live keys during these checks.

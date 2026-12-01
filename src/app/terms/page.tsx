@@ -203,7 +203,10 @@ export default function TermsPage() {
           <section className="mb-8">
             <h2 className="text-2xl font-semibold text-foreground mb-4">11. Refunds, Complaints, and Disputes</h2>
             <p className="text-muted-foreground">
-              Refund requests are handled under the Devisima Refund Policy and applicable law.
+              All completed purchases are final. Due to the digital nature of products, Devisima generally does not offer refunds, returns, or exchanges after a payment has been successfully completed. This does not limit any consumer rights or remedies that cannot legally be excluded.
+            </p>
+            <p className="text-muted-foreground">
+              Duplicate or unauthorized payments will be investigated, and Devisima will provide a refund or other remedy where applicable law requires it. See our <Link href="/refund-policy" className="font-semibold text-primary hover:underline">No Refunds Policy</Link> for details.
             </p>
             <p className="text-muted-foreground">
               If you experience a payment problem, missing download, defective product, or seller dispute, contact support@devisima.app or use the available support or dispute tools.

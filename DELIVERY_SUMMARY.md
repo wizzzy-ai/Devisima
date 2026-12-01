@@ -129,25 +129,10 @@ This document summarizes the implementation of a secure, professional payment an
 - **Paystack transfer reconciliation** via webhooks
 - **Financial audit logging** for all payout actions
 
-### 4. Digital Product Refund Policy ✅
-- **Transparent, reason-based refund process** with configurable settings
-- **Refund request workflow**:
-  - Buyer opens purchase in Purchase History
-  - Submits refund request with reason and explanation
-  - Can upload supporting evidence
-  - Tracks request status
-  - Receives notifications on status changes
-- **Refund statuses**: SUBMITTED, UNDER_REVIEW, MORE_INFO_REQUIRED, APPROVED, REJECTED, PROCESSING, COMPLETED, FAILED
-- **Distinguishes between**:
-  - Change of mind after download
-  - Corrupted/inaccessible ZIP files
-  - Material misrepresentation
-  - Missing advertised files/features
-  - Duplicate charges
-  - Unauthorized transactions
-  - Technical compatibility issues
-- **Evidence-based evaluation** with full audit trail via RefundHistory
-- **Preserves mandatory consumer rights** (no automatic rejections based solely on downloads)
+### 4. Digital Product Refund Workflow ✅
+- Refund requests are submitted from purchase history and recorded for review.
+- Decisions and supporting information are tracked in the refund audit history.
+- Successful refunds update download access and seller financial records.
 
 ### 5. Buyer Refund Request Workflow ✅
 - **User-friendly interface** with RefundRequestButton component
@@ -295,7 +280,7 @@ This document summarizes the implementation of a secure, professional payment an
    - Third-party sharing (Paystack)
    - Security measures
 
-3. **Refund Policy**
+3. **Refund handling and consumer rights**
    - Compliance with mandatory consumer rights
    - No conflict with statutory rights
    - Timeframes and evidence requirements
