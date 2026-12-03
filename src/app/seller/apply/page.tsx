@@ -5,7 +5,7 @@ import { db } from "@/lib/db/prisma";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { SellerApplicationForm } from "@/components/seller/SellerApplicationForm";
 import { RejectedSellerApplication } from "@/components/seller/RejectedSellerApplication";
-import { Sparkles, ArrowUpRight, Clock, CheckCircle } from "lucide-react";
+import { Sparkles, ArrowUpRight, Clock, CheckCircle, CircleCheck, ClipboardCheck, Bell } from "lucide-react";
 
 export default async function SellerApplyPage({ searchParams }: { searchParams: Promise<{ submitted?: string }> }) {
   const user = await requireAuth("/seller/apply");
@@ -95,46 +95,88 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
           </p>
         </section>
 
-        <div className="rounded-2xl border border-border bg-card p-8">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100">
-              <Clock className="h-6 w-6 text-amber-600" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Review in progress</h2>
-              <p className="text-sm text-muted-foreground">Your application is being reviewed by our team</p>
-            </div>
-          </div>
+        <div className="mx-auto grid max-w-6xl gap-5 xl:grid-cols-[1.45fr_0.85fr]">
+          <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+            <div className="border-b border-border bg-gradient-to-br from-primary/[0.07] via-card to-accent/[0.08] p-6 sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                    <ClipboardCheck className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Application status</p>
+                    <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Review in progress</h2>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">Our team is taking a look at your seller application.</p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
+                  Pending review
+                </span>
+              </div>
 
-          <div className="space-y-3 mb-6">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Store name</span>
-              <span className="font-medium text-foreground">{application.storeName}</span>
+              <div className="mt-8 grid grid-cols-3 gap-3 sm:gap-5">
+                <div className="space-y-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <CheckCircle className="h-4 w-4" />
+                  </span>
+                  <p className="text-xs font-semibold text-foreground sm:text-sm">Submitted</p>
+                  <p className="text-xs text-muted-foreground">Application received</p>
+                </div>
+                <div className="space-y-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-card text-primary">
+                    <Clock className="h-4 w-4" />
+                  </span>
+                  <p className="text-xs font-semibold text-primary sm:text-sm">In review</p>
+                  <p className="text-xs text-muted-foreground">With our team now</p>
+                </div>
+                <div className="space-y-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
+                    <CircleCheck className="h-4 w-4" />
+                  </span>
+                  <p className="text-xs font-semibold text-muted-foreground sm:text-sm">Decision</p>
+                  <p className="text-xs text-muted-foreground">We&apos;ll let you know</p>
+                </div>
+              </div>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Status</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                Pending
-              </span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Submitted</span>
-              <span className="font-medium text-foreground">
-                {new Date(application.createdAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })}
-              </span>
-            </div>
-          </div>
 
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
-          >
-            Return to dashboard
-          </Link>
+            <div className="grid gap-4 p-6 sm:grid-cols-2 sm:p-8">
+              <div className="rounded-2xl border border-border bg-background/70 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Store name</p>
+                <p className="mt-1 truncate text-sm font-semibold text-foreground">{application.storeName}</p>
+              </div>
+              <div className="rounded-2xl border border-border bg-background/70 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Submitted on</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">
+                  {new Date(application.createdAt).toLocaleDateString("en-US", {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <aside className="flex flex-col rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/20 text-primary">
+              <Bell className="h-5 w-5" />
+            </div>
+            <h2 className="mt-5 text-lg font-semibold tracking-tight text-foreground">What happens next?</h2>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              We&apos;ll review your store details and the products you plan to offer. You can keep using Devisima while you wait.
+            </p>
+            <div className="mt-5 rounded-2xl bg-muted/60 p-4">
+              <p className="text-sm font-semibold text-foreground">We&apos;ll keep you posted</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">We&apos;ll notify you when there&apos;s an update on your application.</p>
+            </div>
+            <Link
+              href="/dashboard"
+              className="mt-auto inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+            >
+              Return to dashboard <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </aside>
         </div>
       </DashboardShell>
     );
