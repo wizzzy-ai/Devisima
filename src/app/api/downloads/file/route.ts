@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { verifyDownloadToken } from "@/lib/products/download-token";
-import { readPrivateAsset } from "@/lib/products/private-storage";
+import { readProductAsset } from "@/lib/products/private-storage";
 
 export const runtime = "nodejs";
 
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         id: true,
         productId: true,
         orderId: true,
-        product: { select: { assets: { where: { id: payload.fileId, kind: "FILE" }, take: 1, select: { id: true, storageKey: true, fileName: true, mimeType: true, sizeBytes: true } } } },
+        product: { select: { assets: { where: { id: payload.fileId, kind: "FILE" }, take: 1, select: { id: true, storageKey: true, fileData: true, fileName: true, mimeType: true, sizeBytes: true } } } },
       },
     });
     const file = purchase?.product?.assets[0];
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: "Downloads are not available for refunded purchases." }, { status: 403 });
     }
 
-    const bytes = await readPrivateAsset(file.storageKey);
+    const bytes = await readProductAsset(file);
     await db.download.create({ data: { purchaseId: purchase.id, userId: user.id, productId: purchase.productId, fileId: file.id } });
     const asciiName = file.fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
     return new Response(bytes, {

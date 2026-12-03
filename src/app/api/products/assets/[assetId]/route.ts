@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/guards";
-import { readPrivateAsset } from "@/lib/products/private-storage";
+import { readProductAsset } from "@/lib/products/private-storage";
 
 export const runtime = "nodejs";
 
@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: Context) {
   const canView = publicListing || hasPurchase || user?.role === "ADMIN" || (user?.role === "SELLER" && user.id === asset.product.sellerId);
   if (!canView) return NextResponse.json({ message: "Image not found." }, { status: 404 });
   try {
-    const bytes = await readPrivateAsset(asset.storageKey);
+    const bytes = await readProductAsset(asset);
     return new Response(bytes, {
       headers: {
         "Content-Type": asset.mimeType,

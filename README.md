@@ -71,7 +71,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 Approved sellers manage drafts at `/seller/products`. Products remain hidden from the marketplace until an administrator approves them at `/admin/products`. Editing a published listing sends it back for review. Private ZIP uploads are served only through authenticated seller/admin routes and are never stored under `public/`.
 
-Development product uploads are stored under `.private-product-storage/` (or `PRIVATE_PRODUCT_STORAGE_DIR`). Production product uploads use the private S3-compatible adapter configured by `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Product files upload directly to the bucket using five-minute presigned URLs, then the server verifies size and file signatures before recording them. Configure the bucket as private, allow `PUT` only from the application origin, and expire unfinalized objects under `pending/`. Profile photos (up to 4 MB) are posted to the application and stored as image bytes in PostgreSQL; the user record stores the photo URL.
+Product images use `.private-product-storage/` (or `PRIVATE_PRODUCT_STORAGE_DIR`) in development and a private S3-compatible bucket in production. ZIP product files are uploaded in chunks and stored as binary data in PostgreSQL; the application assembles and verifies the file before saving its asset metadata. ZIP uploads support files up to 25 MB without exceeding Vercel's per-request body limit. Profile photos (up to 4 MB) are posted to the application and stored as image bytes in PostgreSQL; the user record stores the photo URL.
 
 ## Purchases and secure downloads
 

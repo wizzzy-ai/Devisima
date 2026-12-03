@@ -4,9 +4,10 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { hasZipSignature, productZipMaxBytes } from "@/lib/products/zip-upload";
 
 const maxImageBytes = 10 * 1024 * 1024;
-const maxZipBytes = 25 * 1024 * 1024;
+const maxZipBytes = productZipMaxBytes;
 const uploadExpirySeconds = 5 * 60;
 const imageExtensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 const validStoredKey = /^(?:[0-9a-f-]{36}|pending\/[0-9a-f-]{36})\.(?:png|jpg|webp|gif|zip)$/i;
@@ -73,10 +74,6 @@ export function detectImageMime(bytes: Uint8Array) {
   const signature = String.fromCharCode(...bytes.slice(0, 6));
   if (signature === "GIF87a" || signature === "GIF89a") return "image/gif";
   return null;
-}
-
-function isZip(bytes: Uint8Array) {
-  return bytes[0] === 0x50 && bytes[1] === 0x4b && [0x03, 0x05, 0x07].includes(bytes[2]) && [0x04, 0x06, 0x08].includes(bytes[3]);
 }
 
 function sanitizeFileName(name: string, extension: string) {
@@ -193,7 +190,7 @@ export async function finalizePrivateAssetUpload(
 
   const range = await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: claims.key, Range: "bytes=0-15" }));
   const signatureBytes = range.Body ? await range.Body.transformToByteArray() : new Uint8Array();
-  const detectedMime = claims.kind === "IMAGE" ? detectImageMime(signatureBytes) : isZip(signatureBytes) ? "application/zip" : null;
+  const detectedMime = claims.kind === "IMAGE" ? detectImageMime(signatureBytes) : hasZipSignature(signatureBytes) ? "application/zip" : null;
   if (!detectedMime || detectedMime !== claims.mimeType) {
     await removePrivateAsset(claims.key);
     throw new PrivateAssetInputError(claims.kind === "IMAGE" ? "Upload a valid image that matches its declared format." : "Upload a valid .zip product file.");
@@ -234,7 +231,7 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
     mimeType = detected;
   } else {
     if (file.size > maxZipBytes) throw new Error("Product ZIP files must be 25 MB or smaller.");
-    if (!file.name.toLowerCase().endsWith(".zip") || !isZip(bytes)) throw new Error("Upload a valid .zip product file.");
+    if (!file.name.toLowerCase().endsWith(".zip") || !hasZipSignature(bytes)) throw new Error("Upload a valid .zip product file.");
     extension = "zip";
     mimeType = "application/zip";
   }
@@ -267,6 +264,12 @@ export async function readPrivateAsset(storageKey: string) {
     return Buffer.from(await response.Body.transformToByteArray());
   }
   return readFile(/* turbopackIgnore: true */ safeStoredPath(storageKey));
+}
+
+export async function readProductAsset(asset: { storageKey: string | null; fileData: Uint8Array | null }) {
+  if (asset.fileData !== null) return Buffer.from(asset.fileData);
+  if (!asset.storageKey) throw new Error("The product asset has no storage location.");
+  return readPrivateAsset(asset.storageKey);
 }
 
 export async function removePrivateAsset(storageKey: string) {

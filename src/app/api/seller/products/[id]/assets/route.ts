@@ -42,9 +42,9 @@ export async function POST(request: Request, { params }: Context) {
   if ((kind !== "IMAGE" && kind !== "FILE") || (!directFinalize && !(file instanceof File))) {
     return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
   }
+  if (kind !== "IMAGE") return NextResponse.json({ message: "ZIP files are uploaded to Neon in chunks." }, { status: 400 });
   const count = await db.productAsset.count({ where: { productId: id, kind } });
-  if (kind === "IMAGE" && count >= 8) return NextResponse.json({ message: "A product can have up to 8 images." }, { status: 400 });
-  if (kind === "FILE" && count >= 5) return NextResponse.json({ message: "A product can have up to 5 private ZIP files." }, { status: 400 });
+  if (count >= 8) return NextResponse.json({ message: "A product can have up to 8 images." }, { status: 400 });
 
   const limit = await checkRateLimit("assetUpload", access.user.id);
   if (!limit.allowed) return NextResponse.json({ message: "Too many uploads. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });

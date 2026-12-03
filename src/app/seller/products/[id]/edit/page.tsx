@@ -9,7 +9,7 @@ export default async function EditSellerProductPage({ params }: { params: Promis
   const user = await requireSeller();
   if (user.role !== "SELLER" || user.status !== "ACTIVE") redirect("/forbidden");
   const { id } = await params;
-  const [product, categories] = await Promise.all([db.product.findFirst({ where: { id, sellerId: user.id }, include: { category: { select: { id: true } }, assets: { orderBy: { createdAt: "asc" } } } }), db.category.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } })]);
+  const [product, categories] = await Promise.all([db.product.findFirst({ where: { id, sellerId: user.id }, include: { category: { select: { id: true } }, assets: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, fileName: true, sizeBytes: true, isCover: true } } } }), db.category.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } })]);
   if (!product) notFound();
   return <DashboardShell user={user}><ProductEditor product={product} categories={categories} /></DashboardShell>;
 }

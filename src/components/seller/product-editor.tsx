@@ -5,9 +5,10 @@ import { useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
+import { productZipMaxBytes } from "@/lib/products/zip-upload";
 
 type Category = { id: string; name: string };
-type EditableProduct = Product & { assets: ProductAsset[] };
+type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
 type AssetItem = Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">;
 type Values = {
   title: string; shortDescription: string; description: string; categoryId: string; productType: Product["productType"];
@@ -55,15 +56,72 @@ export function ProductEditor({ categories, product }: { categories: Category[];
   }
   async function upload(kind: "IMAGE" | "FILE", file?: File) {
     if (!file) return;
+    if (kind === "FILE" && file.size > productZipMaxBytes) {
+      setMessage("Product ZIP files must be 25 MB or smaller.");
+      return;
+    }
     const productId = id || (await save()) || "";
     if (!productId) return;
     setBusy(true); setMessage("");
+    let uploadId: string | null = null;
     try {
-      const mimeType = kind === "FILE" ? "application/zip" : file.type;
+      if (kind === "FILE") {
+        const basePath = `/api/seller/products/${productId}/assets/uploads`;
+        const sessionResponse = await fetch(basePath, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, sizeBytes: file.size }),
+        });
+        const session = await sessionResponse.json() as {
+          uploadId?: unknown;
+          chunkSize?: unknown;
+          chunkCount?: unknown;
+          message?: string;
+        };
+        if (!sessionResponse.ok) throw new Error(session.message || "ZIP upload could not be started.");
+        if (
+          typeof session.uploadId !== "string" ||
+          typeof session.chunkSize !== "number" ||
+          !Number.isSafeInteger(session.chunkSize) ||
+          typeof session.chunkCount !== "number" ||
+          !Number.isSafeInteger(session.chunkCount)
+        ) {
+          throw new Error("The server returned an invalid ZIP upload session.");
+        }
+        uploadId = session.uploadId;
+        const chunkSize = session.chunkSize;
+        const chunkCount = session.chunkCount;
+
+        for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex += 1) {
+          const start = chunkIndex * chunkSize;
+          const chunk = file.slice(start, Math.min(start + chunkSize, file.size));
+          const chunkResponse = await fetch(`${basePath}/${uploadId}/chunks/${chunkIndex}`, {
+            method: "PUT",
+            headers: { "content-type": "application/octet-stream" },
+            body: chunk,
+          });
+          const chunkResult = await chunkResponse.json() as { message?: string };
+          if (!chunkResponse.ok) throw new Error(chunkResult.message || "A ZIP upload chunk failed.");
+          setMessage(`Uploading ZIP to Neon - ${chunkIndex + 1} of ${chunkCount}`);
+        }
+
+        const completeResponse = await fetch(`${basePath}/${uploadId}/complete`, { method: "POST" });
+        const completeResult = await completeResponse.json() as { asset?: AssetItem; message?: string };
+        const uploadedAsset = completeResult.asset;
+        if (!completeResponse.ok || !uploadedAsset) {
+          throw new Error(completeResult.message || "ZIP upload could not be completed.");
+        }
+        uploadId = null;
+        setAssets((old) => [...old, uploadedAsset]);
+        setMessage(`${uploadedAsset.fileName} uploaded to Neon.`);
+        router.refresh();
+        return;
+      }
+
       const planResponse = await fetch(`/api/seller/products/${productId}/assets/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, fileName: file.name, mimeType, sizeBytes: file.size }),
+        body: JSON.stringify({ kind, fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
       });
       const plan = await planResponse.json();
       if (!planResponse.ok) throw new Error(plan.message || "Upload could not be authorized.");
@@ -84,7 +142,16 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       if (!response.ok) throw new Error(data.message || "Upload failed.");
       setAssets((old) => [...old.map((asset) => kind === "IMAGE" && data.asset.isCover ? { ...asset, isCover: false } : asset), data.asset]);
       setMessage(`${data.asset.fileName} uploaded.`); router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Upload failed."); }
+    } catch (error) {
+      if (uploadId) {
+        try {
+          await fetch(`/api/seller/products/${productId}/assets/uploads/${uploadId}`, { method: "DELETE" });
+        } catch (cleanupError) {
+          console.error("Failed to clean up an incomplete ZIP upload", cleanupError);
+        }
+      }
+      setMessage(error instanceof Error ? error.message : "Upload failed.");
+    }
     finally { setBusy(false); }
   }
   async function removeAsset(asset: AssetItem) {
@@ -134,7 +201,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       {step===1 && <>{label("Framework", "framework")}{label("Technologies (comma separated)", "technologies")}<label className="block text-sm font-semibold text-foreground">Features<textarea className={`${inputClass} min-h-36`} value={values.features} placeholder={"Paste a bulleted list or enter one feature per line"} onChange={(e)=>set("features",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Pasted bullets, numbered lists, and new lines are formatted into separate feature cards automatically.</p>{label("Tags (comma separated)", "tags")}<label className="block text-sm font-semibold text-foreground">Requirements<textarea className={`${inputClass} min-h-32`} value={values.requirements} placeholder={"Paste a bulleted list or enter one requirement per line"} onChange={(e)=>set("requirements",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Paste a list or use one requirement per line; the product page will display each item clearly.</p></>}
       {step===2 && <><label className="block text-sm font-medium">Cover image and screenshots (optional when you add a live website below; PNG, JPEG, WebP, GIF; max 10 MB each)<input className={inputClass} type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(e)=>void upload("IMAGE",e.target.files?.[0])}/></label>{label("Demo/live URL", "demoUrl", "url", "https://your-product.com")}{values.demoUrl&&/^https?:\/\//i.test(values.demoUrl)&&<div className="overflow-hidden rounded-2xl border border-border bg-muted"><div className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3"><div><p className="text-sm font-semibold text-foreground">Website preview</p><p className="max-w-[16rem] truncate text-xs text-muted-foreground">{values.demoUrl}</p></div><a href={values.demoUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-primary underline">Open website</a></div><WebsitePreview key={values.demoUrl} siteUrl={values.demoUrl} title={values.title || "Product"} fallbackSrc={assets.find((asset)=>asset.kind==="IMAGE"&&asset.isCover)?`/api/products/assets/${assets.find((asset)=>asset.kind==="IMAGE"&&asset.isCover)!.id}`:undefined} className="h-72 w-full bg-card object-cover sm:h-96" /></div>}<p className="text-xs text-muted-foreground">The website image preview will appear on your marketplace listing. If it can’t be generated, upload a cover image as a fallback.</p>{label("Optional video URL", "videoUrl", "url")}</>}
       {step===3 && <><label className="block text-sm font-medium">Product price (NGN)<input className={inputClass} type="number" min="0" value={values.price} onChange={(e)=>set("price",e.target.value)} /></label><label className="block text-sm font-medium">Compare at price (optional)<input className={inputClass} type="number" min="0" value={values.compareAtPrice} onChange={(e)=>set("compareAtPrice",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Set a higher original price to show a discount badge (e.g., price ₦55,000, compare at ₦70,000 = 21% off)</p><label className="block text-sm font-medium">License<select className={inputClass} value={values.licenseType} onChange={(e)=>set("licenseType",e.target.value as Values["licenseType"])}>{["PERSONAL","COMMERCIAL","EXTENDED"].map(x=><option key={x}>{x}</option>)}</select></label>{label("Support period", "supportPeriod", "text", "e.g. 6 months")}</>}
-      {step===4 && <><label className="block text-sm font-medium">Private product ZIP files (max 25 MB each)<input className={inputClass} type="file" accept=".zip,application/zip" disabled={busy} onChange={(e)=>void upload("FILE",e.target.files?.[0])}/></label><p className="text-xs text-muted-foreground">ZIP files are stored privately. They are never published as direct file URLs.</p>{assets.filter((asset)=>asset.kind==="FILE").map((asset)=><div key={asset.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3 text-sm"><span>{asset.fileName}</span><button type="button" disabled={busy} onClick={()=>void removeAsset(asset)} className="text-red-700 underline">Remove</button></div>)}</>}
+      {step===4 && <><label className="block text-sm font-medium">Private product ZIP files (max 25 MB each)<input className={inputClass} type="file" accept=".zip,application/zip" disabled={busy} onChange={(e)=>void upload("FILE",e.target.files?.[0])}/></label><p className="text-xs text-muted-foreground">ZIP files are stored in Neon and are only available to buyers with a valid purchase.</p>{assets.filter((asset)=>asset.kind==="FILE").map((asset)=><div key={asset.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3 text-sm"><span>{asset.fileName}</span><button type="button" disabled={busy} onClick={()=>void removeAsset(asset)} className="text-red-700 underline">Remove</button></div>)}</>}
       {step===5 && <>{label("Version", "version", "text", "1.0.0")}<label className="block text-sm font-medium">Changelog<textarea className={inputClass} value={values.changelog} onChange={(e)=>set("changelog",e.target.value)} /></label>{label("Documentation URL", "documentationUrl", "url")}{label("GitHub URL", "githubUrl", "url")}<label className="block text-sm font-medium">Support information<textarea className={inputClass} value={values.supportInformation} onChange={(e)=>set("supportInformation",e.target.value)} /></label></>}
       {step===6 && <div className="space-y-3 text-sm"><h2 className="text-xl font-semibold">Review your product</h2><p>Submission sends your product and private files to moderation. It will be public only after approval.</p><p><strong>Product:</strong> {values.title || "Untitled"}</p><p><strong>Category:</strong> {categories.find((c)=>c.id===values.categoryId)?.name || "Not selected"}</p><p><strong>Price:</strong> ₦{Number(values.price).toLocaleString()}</p><p><strong>Version:</strong> {values.version}</p><p><strong>Cover:</strong> {assets.some((a)=>a.kind==="IMAGE"&&a.isCover)?"Uploaded":values.demoUrl?"Live website preview":"Required"}</p><p><strong>ZIP file:</strong> {assets.some((a)=>a.kind==="FILE")?"Uploaded":"Required"}</p><div className="rounded-lg bg-muted p-4"><p className="font-semibold">Description preview</p><p className="mt-2 whitespace-pre-wrap">{values.description || "Add a description."}</p></div></div>}
       {assets.filter((asset)=>asset.kind==="IMAGE").length>0&&(step===2||step===6)&&<div className="flex flex-wrap gap-3">{assets.filter((asset)=>asset.kind==="IMAGE").map((asset)=><div key={asset.id} className="rounded-lg border p-2 text-xs">{asset.isCover?"Cover · ":""}{asset.fileName}{!asset.isCover&&<button type="button" disabled={busy} onClick={()=>void setCover(asset)} className="ml-2 underline">Set as cover</button>}<button type="button" disabled={busy} onClick={()=>void removeAsset(asset)} className="ml-2 text-red-700 underline">Remove</button></div>)}</div>}

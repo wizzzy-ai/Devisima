@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
-import { readPrivateAsset, removePrivateAsset } from "@/lib/products/private-storage";
+import { readProductAsset, removePrivateAsset } from "@/lib/products/private-storage";
 
 export const runtime = "nodejs";
 
@@ -33,7 +33,7 @@ export async function GET(_request: Request, { params }: Context) {
   const asset = await db.productAsset.findFirst({ where: { id: assetId, productId: id, product: { sellerId: access.user.id } } });
   if (!asset || asset.kind !== "FILE") return NextResponse.json({ message: "Private product file not found." }, { status: 404 });
   try {
-    const bytes = await readPrivateAsset(asset.storageKey);
+    const bytes = await readProductAsset(asset);
     return new Response(bytes, {
       headers: {
         "Content-Type": "application/zip",
@@ -71,6 +71,8 @@ export async function DELETE(_request: Request, { params }: Context) {
     const product = await tx.product.findUnique({ where: { id }, select: { status: true } });
     if (product?.status === "PUBLISHED") await tx.product.update({ where: { id }, data: { status: "PENDING_REVIEW", publishedAt: null } });
   });
-  await removePrivateAsset(asset.storageKey).catch((error) => console.error("Failed to remove private product asset", error));
+  if (asset.storageKey) {
+    await removePrivateAsset(asset.storageKey).catch((error) => console.error("Failed to remove private product asset", error));
+  }
   return NextResponse.json({ message: "File removed." });
 }

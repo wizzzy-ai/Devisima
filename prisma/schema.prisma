@@ -243,6 +243,7 @@ model User {
   sellerApplicationReviews  SellerApplicationHistory[] @relation("SellerApplicationHistoryReviewer")
   auditLogs                  AdminAuditLog[]         @relation("AdminActor")
   products                   Product[]               @relation("ProductSeller")
+  productAssetUploads        ProductAssetUpload[]
   wishlistItems              WishlistItem[]          @relation("UserWishlist")
   cart                       Cart?
   orders                     Order[]                 @relation("BuyerOrders")
@@ -568,6 +569,7 @@ model Product {
   category           Category            @relation(fields: [categoryId], references: [id])
   seller             User                @relation("ProductSeller", fields: [sellerId], references: [id])
   assets             ProductAsset[]
+  assetUploads       ProductAssetUpload[]
   wishlistItems      WishlistItem[]
   cartItems          CartItem[]
   orderItems         OrderItem[]
@@ -592,7 +594,8 @@ model ProductAsset {
   id         String           @id @default(cuid())
   productId  String
   kind       ProductAssetKind
-  storageKey String           @unique
+  storageKey String?          @unique
+  fileData   Bytes?
   fileName   String
   mimeType   String
   sizeBytes  Int
@@ -602,6 +605,35 @@ model ProductAsset {
   downloads  Download[]
 
   @@index([productId, kind, createdAt])
+}
+
+model ProductAssetUpload {
+  id         String                    @id @default(cuid())
+  productId  String
+  sellerId   String
+  fileName   String
+  sizeBytes  Int
+  chunkSize  Int
+  chunkCount Int
+  expiresAt  DateTime
+  createdAt  DateTime                  @default(now())
+  product    Product                   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  seller     User                      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  chunks     ProductAssetUploadChunk[]
+
+  @@index([productId, expiresAt])
+  @@index([sellerId, expiresAt])
+  @@index([expiresAt])
+}
+
+model ProductAssetUploadChunk {
+  uploadId   String
+  chunkIndex Int
+  chunkData  Bytes
+  createdAt  DateTime           @default(now())
+  upload     ProductAssetUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@id([uploadId, chunkIndex])
 }
 
 model ProductView {
