@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
-import { ArrowRight, Check, Circle, Clock3, PackageCheck } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
@@ -12,6 +12,7 @@ import { productZipMaxBytes } from "@/lib/products/zip-upload";
 type Category = { id: string; name: string };
 type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
 type AssetItem = Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">;
+type ZipUploadProgress = { fileName: string; percentage: number; phase: "uploading" | "finalizing" | "complete" };
 type Values = {
   title: string; shortDescription: string; description: string; categoryId: string; productType: Product["productType"];
   price: number; compareAtPrice: string | number; licenseType: Product["licenseType"]; framework: string;
@@ -23,6 +24,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [zipUploadProgress, setZipUploadProgress] = useState<ZipUploadProgress | null>(null);
   const [pendingReview, setPendingReview] = useState(product?.status === "PENDING_REVIEW");
   const [id, setId] = useState(product?.id || "");
   const [assets, setAssets] = useState<AssetItem[]>(product?.assets || []);
@@ -80,6 +82,9 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     const productId = id || (await save()) || "";
     if (!productId) return;
     setBusy(true); setMessage("");
+    if (kind === "FILE") {
+      setZipUploadProgress({ fileName: file.name, percentage: 0, phase: "uploading" });
+    }
     let uploadId: string | null = null;
     try {
       if (kind === "FILE") {
@@ -119,9 +124,15 @@ export function ProductEditor({ categories, product }: { categories: Category[];
           });
           const chunkResult = await chunkResponse.json() as { message?: string };
           if (!chunkResponse.ok) throw new Error(chunkResult.message || "A ZIP upload chunk failed.");
-          setMessage(`Uploading ZIP to Neon - ${chunkIndex + 1} of ${chunkCount}`);
+          const bytesSent = Math.min(file.size, start + chunk.size);
+          setZipUploadProgress({
+            fileName: file.name,
+            percentage: Math.round((bytesSent / file.size) * 100),
+            phase: "uploading",
+          });
         }
 
+        setZipUploadProgress({ fileName: file.name, percentage: 100, phase: "finalizing" });
         const completeResponse = await fetch(`${basePath}/${uploadId}/complete`, { method: "POST" });
         const completeResult = await completeResponse.json() as { asset?: AssetItem; message?: string };
         const uploadedAsset = completeResult.asset;
@@ -130,7 +141,8 @@ export function ProductEditor({ categories, product }: { categories: Category[];
         }
         uploadId = null;
         setAssets((old) => [...old, uploadedAsset]);
-        setMessage(`${uploadedAsset.fileName} uploaded to Neon.`);
+        setZipUploadProgress({ fileName: file.name, percentage: 100, phase: "complete" });
+        setMessage("");
         router.refresh();
         return;
       }
@@ -160,6 +172,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       setAssets((old) => [...old.map((asset) => kind === "IMAGE" && data.asset.isCover ? { ...asset, isCover: false } : asset), data.asset]);
       setMessage(`${data.asset.fileName} uploaded.`); router.refresh();
     } catch (error) {
+      if (kind === "FILE") setZipUploadProgress(null);
       if (uploadId) {
         try {
           await fetch(`/api/seller/products/${productId}/assets/uploads/${uploadId}`, { method: "DELETE" });
@@ -177,7 +190,9 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     try {
       const response = await fetch(`/api/seller/products/${id}/assets/${asset.id}`, { method: "DELETE" }); const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not remove file.");
-      setAssets((old) => old.filter((item) => item.id !== asset.id)); setMessage(data.message); router.refresh();
+      setAssets((old) => old.filter((item) => item.id !== asset.id));
+      if (asset.kind === "FILE") setZipUploadProgress(null);
+      setMessage(data.message); router.refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not remove file."); }
     finally { setBusy(false); }
   }
@@ -524,6 +539,51 @@ export function ProductEditor({ categories, product }: { categories: Category[];
                 />
               </label>
             </div>
+            {zipUploadProgress && (
+              <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    {zipUploadProgress.phase === "complete" ? (
+                      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      {zipUploadProgress.phase === "complete"
+                        ? "Upload complete"
+                        : zipUploadProgress.phase === "finalizing"
+                          ? "Saving your ZIP"
+                          : "Uploading your ZIP"}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">{zipUploadProgress.fileName}</p>
+                  </div>
+                  <span className="text-sm font-bold tabular-nums text-primary">{zipUploadProgress.percentage}%</span>
+                </div>
+                <div
+                  className="mt-4 h-2 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label={`ZIP upload progress for ${zipUploadProgress.fileName}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={zipUploadProgress.percentage}
+                  aria-valuetext={`${zipUploadProgress.percentage}%${zipUploadProgress.phase === "finalizing" ? ", saving to Neon" : ""}`}
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-300 ${zipUploadProgress.phase === "complete" ? "bg-accent" : "bg-primary"}`}
+                    style={{ width: `${zipUploadProgress.percentage}%` }}
+                  />
+                </div>
+                <p role="status" aria-live="polite" className="mt-2 text-xs leading-5 text-muted-foreground">
+                  {zipUploadProgress.phase === "complete"
+                    ? "Your ZIP is saved and attached to this product."
+                    : zipUploadProgress.phase === "finalizing"
+                      ? "All parts are uploaded. We’re checking and saving your ZIP in Neon."
+                      : "Your ZIP is being sent securely. You can stay on this page while it uploads."}
+                </p>
+              </div>
+            )}
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
