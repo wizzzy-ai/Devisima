@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
+import { ArrowRight, Check, Circle, Clock3, PackageCheck } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
@@ -35,9 +37,24 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
   });
   const set = (key: keyof Values, value: string) => setValues((old) => ({ ...old, [key]: key === "price" ? Number(value) || 0 : value }));
-  const inputClass = "mt-2 w-full rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
-  const label = (title: string, key: keyof Values, type = "text", placeholder = "") => <label className="block text-sm font-semibold text-foreground">{title}<input className={inputClass} type={type} value={values[key] as string | number} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} /></label>;
+  const inputClass = "mt-2 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
+  const label = (title: string, key: keyof Values, type = "text", placeholder = "", hint?: string) => (
+    <label className="block text-sm font-semibold text-foreground">
+      {title}
+      <input className={inputClass} type={type} value={values[key] as string | number} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} />
+      {hint && <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">{hint}</span>}
+    </label>
+  );
   const steps = ["Basics", "Details", "Media", "Pricing", "Files", "Version & support", "Review"];
+  const stepDetails = [
+    { eyebrow: "Product foundation", title: "Introduce your product", description: "Start with the details buyers need to understand what you’re offering." },
+    { eyebrow: "Product information", title: "Show what it can do", description: "Describe the technology, features, and requirements clearly." },
+    { eyebrow: "Product visuals", title: "Give buyers a preview", description: "Add a cover image or a live website preview so buyers know what to expect." },
+    { eyebrow: "Your offer", title: "Set your price and license", description: "Choose a price and explain how buyers may use your product." },
+    { eyebrow: "Secure delivery", title: "Add your product files", description: "Upload the ZIP buyers will receive after a valid purchase." },
+    { eyebrow: "Buyer support", title: "Add version and support details", description: "Help buyers understand what’s included and where to get help." },
+    { eyebrow: "Final check", title: "Review your listing", description: "Make sure everything looks right before sending it to our review team." },
+  ];
 
   async function save() {
     setBusy(true); setMessage("");
@@ -182,6 +199,129 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     finally { setBusy(false); }
   }
 
+  if (pendingReview) {
+    const privateFiles = assets.filter((asset) => asset.kind === "FILE");
+
+    return (
+      <section className="mx-auto max-w-6xl px-4 py-8 pb-16 sm:px-8 sm:py-12">
+        <div className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-lg">
+          <div className="relative isolate overflow-hidden bg-primary px-6 py-9 text-primary-foreground sm:px-10 sm:py-12">
+            <div className="pointer-events-none absolute -right-16 -top-32 -z-10 h-72 w-72 rounded-full border-[36px] border-border/20" />
+            <div className="flex flex-wrap items-start justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-sm">
+                  <Check className="h-7 w-7" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Submission complete</p>
+                  <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Your product is in review</h1>
+                  <p className="mt-3 max-w-2xl text-sm leading-6 text-primary-foreground/75 sm:text-base">
+                    We’ve received {values.title || "your product"}. It will stay private while our team reviews it.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/20 bg-card/10 px-3 py-2 text-xs font-semibold text-primary-foreground">
+                <Clock3 className="h-4 w-4 text-accent" aria-hidden="true" />
+                Review in progress
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-5 p-5 sm:p-8 lg:grid-cols-[1.15fr_0.85fr]">
+            <section className="rounded-2xl border border-border bg-card p-5 sm:p-6" aria-labelledby="submitted-product-title">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Submission summary</p>
+              <h2 id="submitted-product-title" className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+                {values.title || "Your product"}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {categories.find((category) => category.id === values.categoryId)?.name || "Product"} · Version {values.version}
+              </p>
+
+              <dl className="mt-5 grid grid-cols-2 gap-3 border-y border-border py-4 sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Price</dt>
+                  <dd className="mt-1 font-semibold text-foreground">₦{Number(values.price).toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Product files</dt>
+                  <dd className="mt-1 font-semibold text-foreground">
+                    {privateFiles.length} private ZIP{privateFiles.length === 1 ? "" : "s"}
+                  </dd>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <dt className="text-xs text-muted-foreground">Listing visibility</dt>
+                  <dd className="mt-1 font-semibold text-foreground">Private until approved</dd>
+                </div>
+              </dl>
+
+              <div className="mt-5">
+                <h3 className="text-sm font-semibold text-foreground">Private product files</h3>
+                {privateFiles.length > 0 ? (
+                  <ul className="mt-3 space-y-2">
+                    {privateFiles.map((file) => (
+                      <li key={file.id} className="flex min-w-0 items-center gap-3 rounded-xl bg-muted/60 px-3 py-3">
+                        <PackageCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                        <span className="truncate text-sm font-medium text-foreground">{file.fileName}</span>
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">Uploaded</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">No private ZIP files are attached.</p>
+                )}
+              </div>
+            </section>
+
+            <aside className="rounded-2xl border border-border bg-muted/30 p-5 sm:p-6" aria-labelledby="review-steps-title">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">What happens next</p>
+              <h2 id="review-steps-title" className="mt-2 text-xl font-semibold tracking-tight text-foreground">Review process</h2>
+              <ol className="mt-5 space-y-5">
+                <li className="flex gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Submitted</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">Your product details and files have been received.</p>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <Clock3 className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Team review</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">Our team is checking your listing before it goes live.</p>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+                    <Circle className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Decision</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">You can check the result under My Products.</p>
+                  </div>
+                </li>
+              </ol>
+            </aside>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+            <p className="text-sm text-muted-foreground">Your listing won’t be visible to buyers until it’s approved.</p>
+            <Link
+              href="/seller/products"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+            >
+              Go to My Products
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return <section className="mx-auto max-w-6xl px-4 py-8 pb-16 sm:px-8 sm:py-12">
     <div className="relative isolate overflow-hidden rounded-[2rem] bg-primary px-6 py-8 text-primary-foreground sm:px-10 sm:py-10">
       <div className="pointer-events-none absolute -right-16 -top-32 -z-10 h-72 w-72 rounded-full border-[36px] border-border/20" />
@@ -190,23 +330,335 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       <p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/70 sm:text-base">Tell the story, add the details, and set your price. You can save a draft whenever you like.</p>
       <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-primary-foreground/15 bg-card/5 px-3 py-2 text-xs font-medium text-primary-foreground/75"><span className="h-2 w-2 rounded-full bg-accent" /> Your listing stays private until it’s approved</div>
     </div>
-    <div className="my-7 rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Step {step+1} of {steps.length}</p><p className="mt-1 text-sm font-semibold text-foreground">{steps[step]}</p></div><p className="text-xs text-muted-foreground">{Math.round(((step+1)/steps.length)*100)}% complete</p></div>
-      <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-accent transition-all" style={{width:`${((step+1)/steps.length)*100}%`}} /></div>
-      <div className="flex gap-2 overflow-x-auto pb-1">{steps.map((name, i)=><button type="button" key={name} onClick={()=>setStep(i)} aria-current={step===i?"step":undefined} className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:px-4 ${step===i?"bg-primary text-primary-foreground":"bg-muted text-muted-foreground"}`}><span className="mr-1.5 opacity-65">{String(i+1).padStart(2,"0")}</span>{name}</button>)}</div>
+    <div className="my-7 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Step {step + 1} of {steps.length}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{steps[step]}</p>
+        </div>
+        <p className="text-xs font-medium text-muted-foreground">{Math.round(((step + 1) / steps.length) * 100)}% complete</p>
+      </div>
+      <div
+        className="mb-5 h-1.5 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label="Product setup progress"
+        aria-valuemin={0}
+        aria-valuemax={steps.length}
+        aria-valuenow={step + 1}
+      >
+        <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+      </div>
+      <nav aria-label="Product setup steps" className="flex gap-2 overflow-x-auto pb-1">
+        {steps.map((name, i) => (
+          <button
+            type="button"
+            key={name}
+            onClick={() => setStep(i)}
+            aria-current={step === i ? "step" : undefined}
+            className={`min-h-10 shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 sm:px-4 ${
+              step === i ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/70"
+            }`}
+          >
+            <span className="mr-1.5 opacity-65">{String(i + 1).padStart(2, "0")}</span>
+            {name}
+          </button>
+        ))}
+      </nav>
     </div>
     <div className="overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-lg">
-      <div className="space-y-6 p-5 sm:p-8">
-      {step===0 && <>{label("Product name", "title", "text", "A clear name for your product")}{label("Short description", "shortDescription", "text", "Shown in marketplace cards")}<label className="block text-sm font-medium">Full description<textarea className={`${inputClass} min-h-40`} value={values.description} onChange={(e)=>set("description",e.target.value)} /></label><label className="block text-sm font-medium">Category<select className={inputClass} value={values.categoryId} onChange={(e)=>set("categoryId",e.target.value)}>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className="block text-sm font-medium">Product type<select className={inputClass} value={values.productType} onChange={(e)=>set("productType",e.target.value as Values["productType"])}>{["STARTER_PROJECT","UI_COMPONENT","TEMPLATE","COMPLETE_APPLICATION","BUSINESS_SYSTEM","SAAS","API","PLUGIN"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label></>}
-      {step===1 && <>{label("Framework", "framework")}{label("Technologies (comma separated)", "technologies")}<label className="block text-sm font-semibold text-foreground">Features<textarea className={`${inputClass} min-h-36`} value={values.features} placeholder={"Paste a bulleted list or enter one feature per line"} onChange={(e)=>set("features",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Pasted bullets, numbered lists, and new lines are formatted into separate feature cards automatically.</p>{label("Tags (comma separated)", "tags")}<label className="block text-sm font-semibold text-foreground">Requirements<textarea className={`${inputClass} min-h-32`} value={values.requirements} placeholder={"Paste a bulleted list or enter one requirement per line"} onChange={(e)=>set("requirements",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Paste a list or use one requirement per line; the product page will display each item clearly.</p></>}
-      {step===2 && <><label className="block text-sm font-medium">Cover image and screenshots (optional when you add a live website below; PNG, JPEG, WebP, GIF; max 10 MB each)<input className={inputClass} type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(e)=>void upload("IMAGE",e.target.files?.[0])}/></label>{label("Demo/live URL", "demoUrl", "url", "https://your-product.com")}{values.demoUrl&&/^https?:\/\//i.test(values.demoUrl)&&<div className="overflow-hidden rounded-2xl border border-border bg-muted"><div className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3"><div><p className="text-sm font-semibold text-foreground">Website preview</p><p className="max-w-[16rem] truncate text-xs text-muted-foreground">{values.demoUrl}</p></div><a href={values.demoUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-primary underline">Open website</a></div><WebsitePreview key={values.demoUrl} siteUrl={values.demoUrl} title={values.title || "Product"} fallbackSrc={assets.find((asset)=>asset.kind==="IMAGE"&&asset.isCover)?`/api/products/assets/${assets.find((asset)=>asset.kind==="IMAGE"&&asset.isCover)!.id}`:undefined} className="h-72 w-full bg-card object-cover sm:h-96" /></div>}<p className="text-xs text-muted-foreground">The website image preview will appear on your marketplace listing. If it can’t be generated, upload a cover image as a fallback.</p>{label("Optional video URL", "videoUrl", "url")}</>}
-      {step===3 && <><label className="block text-sm font-medium">Product price (NGN)<input className={inputClass} type="number" min="0" value={values.price} onChange={(e)=>set("price",e.target.value)} /></label><label className="block text-sm font-medium">Compare at price (optional)<input className={inputClass} type="number" min="0" value={values.compareAtPrice} onChange={(e)=>set("compareAtPrice",e.target.value)} /></label><p className="-mt-4 text-xs leading-5 text-muted-foreground">Set a higher original price to show a discount badge (e.g., price ₦55,000, compare at ₦70,000 = 21% off)</p><label className="block text-sm font-medium">License<select className={inputClass} value={values.licenseType} onChange={(e)=>set("licenseType",e.target.value as Values["licenseType"])}>{["PERSONAL","COMMERCIAL","EXTENDED"].map(x=><option key={x}>{x}</option>)}</select></label>{label("Support period", "supportPeriod", "text", "e.g. 6 months")}</>}
-      {step===4 && <><label className="block text-sm font-medium">Private product ZIP files (max 25 MB each)<input className={inputClass} type="file" accept=".zip,application/zip" disabled={busy} onChange={(e)=>void upload("FILE",e.target.files?.[0])}/></label><p className="text-xs text-muted-foreground">ZIP files are stored in Neon and are only available to buyers with a valid purchase.</p>{assets.filter((asset)=>asset.kind==="FILE").map((asset)=><div key={asset.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3 text-sm"><span>{asset.fileName}</span><button type="button" disabled={busy} onClick={()=>void removeAsset(asset)} className="text-red-700 underline">Remove</button></div>)}</>}
-      {step===5 && <>{label("Version", "version", "text", "1.0.0")}<label className="block text-sm font-medium">Changelog<textarea className={inputClass} value={values.changelog} onChange={(e)=>set("changelog",e.target.value)} /></label>{label("Documentation URL", "documentationUrl", "url")}{label("GitHub URL", "githubUrl", "url")}<label className="block text-sm font-medium">Support information<textarea className={inputClass} value={values.supportInformation} onChange={(e)=>set("supportInformation",e.target.value)} /></label></>}
-      {step===6 && <div className="space-y-3 text-sm"><h2 className="text-xl font-semibold">Review your product</h2><p>Submission sends your product and private files to moderation. It will be public only after approval.</p><p><strong>Product:</strong> {values.title || "Untitled"}</p><p><strong>Category:</strong> {categories.find((c)=>c.id===values.categoryId)?.name || "Not selected"}</p><p><strong>Price:</strong> ₦{Number(values.price).toLocaleString()}</p><p><strong>Version:</strong> {values.version}</p><p><strong>Cover:</strong> {assets.some((a)=>a.kind==="IMAGE"&&a.isCover)?"Uploaded":values.demoUrl?"Live website preview":"Required"}</p><p><strong>ZIP file:</strong> {assets.some((a)=>a.kind==="FILE")?"Uploaded":"Required"}</p><div className="rounded-lg bg-muted p-4"><p className="font-semibold">Description preview</p><p className="mt-2 whitespace-pre-wrap">{values.description || "Add a description."}</p></div></div>}
-      {assets.filter((asset)=>asset.kind==="IMAGE").length>0&&(step===2||step===6)&&<div className="flex flex-wrap gap-3">{assets.filter((asset)=>asset.kind==="IMAGE").map((asset)=><div key={asset.id} className="rounded-lg border p-2 text-xs">{asset.isCover?"Cover · ":""}{asset.fileName}{!asset.isCover&&<button type="button" disabled={busy} onClick={()=>void setCover(asset)} className="ml-2 underline">Set as cover</button>}<button type="button" disabled={busy} onClick={()=>void removeAsset(asset)} className="ml-2 text-red-700 underline">Remove</button></div>)}</div>}
-      {message&&<p role="status" className={`rounded-xl p-4 text-sm leading-6 ${pendingReview ? "border border-[#35D0BA]/40 bg-[#35D0BA]/10 text-[#0F4C5C]" : "bg-muted text-foreground"}`}>{pendingReview&&<strong className="mb-1 block">Your product is pending review</strong>}{message}</p>}
-      <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5"><button type="button" disabled={busy} onClick={()=>void save()} className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted disabled:opacity-50">{busy?"Saving / uploading…":"Save draft"}</button><div className="flex gap-2">{step>0&&<button type="button" onClick={()=>setStep(step-1)} className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground">Back</button>}{step<steps.length-1?<button type="button" onClick={()=>setStep(step+1)} className="rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90">Continue</button>:<button type="button" disabled={busy||pendingReview} onClick={()=>void submit()} className="rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90 disabled:opacity-50">{pendingReview?"Pending review":"Submit for review"}</button>}</div></div>
+      <div className="space-y-7 p-5 sm:p-8">
+        <div className="flex items-start gap-4 border-b border-border pb-5">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-bold text-primary">
+            {String(step + 1).padStart(2, "0")}
+          </span>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">{stepDetails[step].eyebrow}</p>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{stepDetails[step].title}</h2>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{stepDetails[step].description}</p>
+          </div>
+        </div>
+
+        {step === 0 && (
+          <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
+            {label("Product name", "title", "text", "A clear name for your product")}
+            {label("Short description", "shortDescription", "text", "Shown on marketplace cards")}
+            <label className="block text-sm font-semibold text-foreground md:col-span-2">
+              Full description
+              <textarea
+                className={`${inputClass} min-h-40 resize-y`}
+                value={values.description}
+                placeholder="Explain what your product does and who it helps."
+                onChange={(event) => set("description", event.target.value)}
+              />
+              <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Give buyers a useful overview of what they’ll receive.</span>
+            </label>
+            <label className="block text-sm font-semibold text-foreground">
+              Category
+              <select className={inputClass} value={values.categoryId} onChange={(event) => set("categoryId", event.target.value)}>
+                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm font-semibold text-foreground">
+              Product type
+              <select className={inputClass} value={values.productType} onChange={(event) => set("productType", event.target.value as Values["productType"])}>
+                {["STARTER_PROJECT", "UI_COMPONENT", "TEMPLATE", "COMPLETE_APPLICATION", "BUSINESS_SYSTEM", "SAAS", "API", "PLUGIN"].map((type) => (
+                  <option key={type} value={type}>{type.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+              {label("Framework", "framework", "text", "e.g. Next.js")}
+              {label("Technologies", "technologies", "text", "React, TypeScript, PostgreSQL", "Separate each technology with a comma.")}
+              {label("Tags", "tags", "text", "fintech, dashboard, starter kit", "Add a few words buyers might search for.")}
+            </div>
+            <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+              <label className="block text-sm font-semibold text-foreground">
+                Key features
+                <textarea
+                  className={`${inputClass} min-h-36 resize-y`}
+                  value={values.features}
+                  placeholder="Add one feature per line"
+                  onChange={(event) => set("features", event.target.value)}
+                />
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Each line becomes a separate feature on your product page.</span>
+              </label>
+              <label className="block text-sm font-semibold text-foreground">
+                Requirements
+                <textarea
+                  className={`${inputClass} min-h-32 resize-y`}
+                  value={values.requirements}
+                  placeholder="Add one requirement per line"
+                  onChange={(event) => set("requirements", event.target.value)}
+                />
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Mention tools, accounts, or setup buyers need before using the product.</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
+              <label className="block text-sm font-semibold text-foreground">
+                Cover image and screenshots
+                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">PNG, JPEG, WebP, or GIF · Up to 10 MB each. A live website preview can be used instead of a cover.</span>
+                <input
+                  className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={busy}
+                  onChange={(event) => void upload("IMAGE", event.target.files?.[0])}
+                />
+              </label>
+            </div>
+            <div className="grid gap-5 md:grid-cols-2">
+              {label("Demo or live website URL", "demoUrl", "url", "https://your-product.com", "We’ll show a preview of this site on your listing.")}
+              {label("Optional video URL", "videoUrl", "url", "https://")}
+            </div>
+            {values.demoUrl && /^https?:\/\//i.test(values.demoUrl) && (
+              <div className="overflow-hidden rounded-2xl border border-border bg-muted">
+                <div className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">Live website preview</p>
+                    <p className="max-w-[16rem] truncate text-xs text-muted-foreground">{values.demoUrl}</p>
+                  </div>
+                  <a href={values.demoUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-primary underline">Open website</a>
+                </div>
+                <WebsitePreview
+                  key={values.demoUrl}
+                  siteUrl={values.demoUrl}
+                  title={values.title || "Product"}
+                  fallbackSrc={assets.find((asset) => asset.kind === "IMAGE" && asset.isCover) ? `/api/products/assets/${assets.find((asset) => asset.kind === "IMAGE" && asset.isCover)!.id}` : undefined}
+                  className="h-72 w-full bg-card object-cover sm:h-96"
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
+              <label className="block text-sm font-semibold text-foreground">
+                Product price (NGN)
+                <input className={inputClass} type="number" min="0" value={values.price} onChange={(event) => set("price", event.target.value)} />
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">This is the amount buyers will pay for your product.</span>
+              </label>
+              <label className="mt-5 block text-sm font-semibold text-foreground">
+                Compare-at price <span className="font-normal text-muted-foreground">(optional)</span>
+                <input className={inputClass} type="number" min="0" value={values.compareAtPrice} onChange={(event) => set("compareAtPrice", event.target.value)} />
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Use a higher original price if you want to show a discount.</span>
+              </label>
+            </div>
+            <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+              <label className="block text-sm font-semibold text-foreground">
+                License
+                <select className={inputClass} value={values.licenseType} onChange={(event) => set("licenseType", event.target.value as Values["licenseType"])}>
+                  {["PERSONAL", "COMMERCIAL", "EXTENDED"].map((license) => <option key={license} value={license}>{license[0] + license.slice(1).toLowerCase()}</option>)}
+                </select>
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Choose the usage rights included with a purchase.</span>
+              </label>
+              {label("Support period", "supportPeriod", "text", "e.g. 6 months", "Let buyers know how long you plan to provide support.")}
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
+              <p className="text-sm font-semibold text-foreground">Private product ZIP</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">Upload the files buyers receive after a valid purchase. ZIPs are stored privately in Neon and are never exposed as public file links.</p>
+              <label className="mt-4 block rounded-xl border border-dashed border-border bg-card p-4 text-sm font-semibold text-foreground">
+                Choose a ZIP file <span className="font-normal text-muted-foreground">(up to 25 MB)</span>
+                <input
+                  className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
+                  type="file"
+                  accept=".zip,application/zip"
+                  disabled={busy}
+                  onChange={(event) => void upload("FILE", event.target.files?.[0])}
+                />
+              </label>
+            </div>
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Uploaded files</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Up to five private ZIP files can be attached to a product.</p>
+                </div>
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">{assets.filter((asset) => asset.kind === "FILE").length} / 5</span>
+              </div>
+              {assets.some((asset) => asset.kind === "FILE") ? (
+                <ul className="mt-4 space-y-2">
+                  {assets.filter((asset) => asset.kind === "FILE").map((asset) => (
+                    <li key={asset.id} className="flex min-w-0 items-center gap-3 rounded-xl bg-muted/60 p-3">
+                      <PackageCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{asset.fileName}</span>
+                      <button type="button" disabled={busy} onClick={() => void removeAsset(asset)} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-border px-4 py-6 text-center">
+                  <p className="text-sm font-medium text-foreground">No ZIP uploaded yet</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Your uploaded file will appear here when the upload finishes.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+              {label("Version", "version", "text", "1.0.0", "Use a version such as 1.0.0.")}
+              {label("Documentation URL", "documentationUrl", "url", "https://")}
+              {label("GitHub URL", "githubUrl", "url", "https://")}
+            </div>
+            <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+              <label className="block text-sm font-semibold text-foreground">
+                Changelog
+                <textarea className={`${inputClass} min-h-32 resize-y`} value={values.changelog} placeholder="What changed in this version?" onChange={(event) => set("changelog", event.target.value)} />
+              </label>
+              <label className="block text-sm font-semibold text-foreground">
+                Support information
+                <textarea className={`${inputClass} min-h-32 resize-y`} value={values.supportInformation} placeholder="Tell buyers how to contact you for help." onChange={(event) => set("supportInformation", event.target.value)} />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {step === 6 && (
+          <div className="space-y-5">
+            <p className="text-sm leading-6 text-muted-foreground">Your product and private files will be sent to our team for review. The listing stays private until it’s approved.</p>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Product</dt>
+                <dd className="mt-1 font-semibold text-foreground">{values.title || "Untitled"}</dd>
+              </div>
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Category</dt>
+                <dd className="mt-1 font-semibold text-foreground">{categories.find((category) => category.id === values.categoryId)?.name || "Not selected"}</dd>
+              </div>
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Price</dt>
+                <dd className="mt-1 font-semibold text-foreground">₦{Number(values.price).toLocaleString()}</dd>
+              </div>
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Version</dt>
+                <dd className="mt-1 font-semibold text-foreground">{values.version}</dd>
+              </div>
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Cover</dt>
+                <dd className="mt-1 font-semibold text-foreground">{assets.some((asset) => asset.kind === "IMAGE" && asset.isCover) ? "Uploaded" : values.demoUrl ? "Live website preview" : "Required"}</dd>
+              </div>
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <dt className="text-xs font-medium text-muted-foreground">Private ZIP</dt>
+                <dd className="mt-1 font-semibold text-foreground">{assets.filter((asset) => asset.kind === "FILE").length || "Required"}</dd>
+              </div>
+            </dl>
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <h3 className="text-sm font-semibold text-foreground">Description preview</h3>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{values.description || "Add a description to preview it here."}</p>
+            </div>
+          </div>
+        )}
+
+        {assets.filter((asset) => asset.kind === "IMAGE").length > 0 && (step === 2 || step === 6) && (
+          <div className="flex flex-wrap gap-3" aria-label="Uploaded product images">
+            {assets.filter((asset) => asset.kind === "IMAGE").map((asset) => (
+              <div key={asset.id} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+                <span className="font-medium text-foreground">{asset.isCover ? "Cover · " : ""}{asset.fileName}</span>
+                {!asset.isCover && <button type="button" disabled={busy} onClick={() => void setCover(asset)} className="font-semibold text-primary underline disabled:opacity-50">Set as cover</button>}
+                <button type="button" disabled={busy} onClick={() => void removeAsset(asset)} className="font-semibold text-destructive underline disabled:opacity-50">Remove</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {message && <p role="status" className="rounded-xl border border-border bg-muted/60 p-4 text-sm leading-6 text-foreground">{message}</p>}
+      <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void save()}
+          className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? "Saving / uploading…" : "Save draft"}
+        </button>
+        <div className="flex gap-2">
+          {step > 0 && (
+            <button
+              type="button"
+              onClick={() => setStep(step - 1)}
+              className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+            >
+              Back
+            </button>
+          )}
+          {step < steps.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep(step + 1)}
+              className="rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+            >
+              Continue
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void submit()}
+              className="rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Submit for review
+            </button>
+          )}
+        </div>
+      </div>
       </div>
     </div></section>;
 }
