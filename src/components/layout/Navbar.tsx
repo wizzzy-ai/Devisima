@@ -38,6 +38,7 @@ export function Navbar() {
   const accountDropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { data: session, status } = useSession();
   const [cartCount, setCartCount] = useState(0);
+  const [isNavbarVisible, setIsNavbarVisible] = useState(true);
   const isSignedIn = status === "authenticated";
   const role = session?.user?.role ?? "USER";
   const displayName = session?.user?.name ?? "Your account";
@@ -111,6 +112,44 @@ export function Navbar() {
       window.removeEventListener("devisima:cart-updated", refreshCartCount);
     };
   }, [isSignedIn, role]);
+
+  useEffect(() => {
+    let previousScrollY = window.scrollY;
+    let directionStartY = previousScrollY;
+    let previousDirection = 0;
+    const keepVisible = isMobileMenuOpen || isUserDropdownOpen;
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const direction = currentScrollY > previousScrollY ? 1 : currentScrollY < previousScrollY ? -1 : 0;
+
+      if (keepVisible) {
+        previousScrollY = currentScrollY;
+        directionStartY = currentScrollY;
+        previousDirection = 0;
+        return;
+      }
+
+      if (currentScrollY <= 24) {
+        setIsNavbarVisible(true);
+      } else if (direction !== 0) {
+        if (direction !== previousDirection) {
+          previousDirection = direction;
+          directionStartY = previousScrollY;
+        }
+        if (Math.abs(currentScrollY - directionStartY) >= 10) {
+          setIsNavbarVisible(direction < 0);
+          directionStartY = currentScrollY;
+        }
+      }
+
+      previousScrollY = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isMobileMenuOpen, isUserDropdownOpen]);
+
   async function logout() {
     try { await fetch("/api/accounts/logout", { method: "POST" }); }
     finally { await signOut({ callbackUrl: "/" }); }
@@ -179,7 +218,15 @@ export function Navbar() {
 
   return (
     <>
-      <nav aria-label="Main navigation" className="fixed inset-x-0 top-0 z-50 w-full bg-transparent">
+      <nav
+        aria-label="Main navigation"
+        onFocusCapture={() => setIsNavbarVisible(true)}
+        className={`fixed inset-x-0 top-0 z-50 w-full bg-transparent transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isNavbarVisible || isMobileMenuOpen || isUserDropdownOpen
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-full pointer-events-none opacity-0"
+        }`}
+      >
         <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-4">
             <Link href="/" className="flex shrink-0 items-center gap-2" onClick={closeMobileMenu}>
