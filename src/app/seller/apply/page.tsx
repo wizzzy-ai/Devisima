@@ -115,27 +115,31 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
                 </span>
               </div>
 
-              <div className="mt-8 grid grid-cols-3 gap-3 sm:gap-5">
-                <div className="space-y-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+              <div aria-label="Application review progress" className="mt-8 grid grid-cols-3 gap-3 sm:gap-5">
+                <div className="relative min-w-0">
+                  <span aria-hidden="true" className="pointer-events-none absolute left-4 top-4 z-0 h-0.5 w-[calc(100%+0.75rem)] overflow-hidden rounded-full bg-primary/20">
+                    <span className="seller-review-progress-sweep absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
+                  </span>
+                  <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <CheckCircle className="h-4 w-4" />
                   </span>
-                  <p className="text-xs font-semibold text-foreground sm:text-sm">Submitted</p>
-                  <p className="text-xs text-muted-foreground">Application received</p>
+                  <p className="mt-2 text-xs font-semibold text-foreground sm:text-sm">Submitted</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Application received</p>
                 </div>
-                <div className="space-y-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-card text-primary">
+                <div className="relative min-w-0">
+                  <span aria-hidden="true" className="pointer-events-none absolute left-4 top-4 z-0 h-0.5 w-[calc(100%+0.75rem)] rounded-full bg-border" />
+                  <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-card text-primary">
                     <Clock className="h-4 w-4" />
                   </span>
-                  <p className="text-xs font-semibold text-primary sm:text-sm">In review</p>
-                  <p className="text-xs text-muted-foreground">With our team now</p>
+                  <p className="mt-2 text-xs font-semibold text-primary sm:text-sm">In review</p>
+                  <p className="mt-1 text-xs text-muted-foreground">With our team now</p>
                 </div>
-                <div className="space-y-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
+                <div className="relative min-w-0">
+                  <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
                     <CircleCheck className="h-4 w-4" />
                   </span>
-                  <p className="text-xs font-semibold text-muted-foreground sm:text-sm">Decision</p>
-                  <p className="text-xs text-muted-foreground">We&apos;ll let you know</p>
+                  <p className="mt-2 text-xs font-semibold text-muted-foreground sm:text-sm">Decision</p>
+                  <p className="mt-1 text-xs text-muted-foreground">We&apos;ll let you know</p>
                 </div>
               </div>
             </div>

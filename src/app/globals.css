@@ -373,6 +373,15 @@
   30% { opacity: 1; transform: translateY(-2px); }
 }
 
+@keyframes seller-review-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(330%); }
+}
+
+.seller-review-progress-sweep {
+  animation: seller-review-sweep 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-intro,
   .hero-art-enter {
@@ -392,7 +401,11 @@
   .not-found-balloon,
   .not-found-rise,
   .assistant-stream-cursor,
-  .assistant-thinking-dots span {
+  .assistant-thinking-dots span,
+  .seller-review-progress-sweep {
     animation: none;
+  }
+  .seller-review-progress-sweep {
+    transform: translateX(100%);
   }
 }
