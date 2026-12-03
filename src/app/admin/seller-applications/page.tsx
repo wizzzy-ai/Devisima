@@ -2,7 +2,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { SellerApplicationReview } from "@/components/admin/SellerApplicationReview";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
-import { CalendarDays, CheckCircle2, ExternalLink, Inbox, Link2, Store, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, ExternalLink, Inbox, Link2, Store, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -86,8 +86,45 @@ export default async function AdminSellerApplicationsPage() {
           </section>
         ) : (
           <div className="space-y-5">
-            {applications.map((application) => (
-              <article key={application.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+            {applications.map((application, index) => (
+              <article
+                key={application.id}
+                id={`seller-application-${application.id}`}
+                tabIndex={-1}
+                className="scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+              >
+                {applications.length > 1 && (
+                  <nav
+                    aria-label={`Application ${index + 1} of ${applications.length} navigation`}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/20 px-5 py-3 sm:px-6"
+                  >
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      Application {index + 1} of {applications.length}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      {index > 0 && (
+                        <a
+                          href={`#seller-application-${applications[index - 1].id}`}
+                          aria-label={`Previous application: ${applications[index - 1].storeName}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          Previous
+                        </a>
+                      )}
+                      {index < applications.length - 1 && (
+                        <a
+                          href={`#seller-application-${applications[index + 1].id}`}
+                          aria-label={`Next application: ${applications[index + 1].storeName}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                        >
+                          Next application
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  </nav>
+                )}
                 <div className="flex flex-col gap-4 border-b border-border px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
                   <div className="flex min-w-0 items-center gap-4">
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-base font-semibold text-primary">
