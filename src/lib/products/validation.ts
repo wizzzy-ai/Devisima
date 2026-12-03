@@ -12,7 +12,7 @@ export const productDraftSchema = z.object({
   title: z.string().trim().min(3, "Enter a product name (at least 3 characters).").max(100),
   shortDescription: z.string().trim().min(10, "Add a short description.").max(300),
   description: z.string().trim().min(20, "Add a full product description.").max(12000),
-  categoryId: z.string().cuid(),
+  categoryId: z.string().trim().min(1, "Choose an active category."),
   productType: z.nativeEnum(ProductType),
   price: z.number().int().min(0).max(100_000_000),
   compareAtPrice: z.number().int().min(0).max(100_000_000).nullable().optional(),
