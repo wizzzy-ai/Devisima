@@ -4,7 +4,7 @@ import { getSellerApiUser } from "@/lib/products/access";
 import { hasZipSignature } from "@/lib/products/zip-upload";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 class UploadUnavailableError extends Error {}
 class UploadExpiredError extends Error {}
@@ -54,8 +54,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       }
       if (totalBytes !== upload.sizeBytes) throw new UploadIncompleteError();
 
-      const fileData = Buffer.concat(chunks.map(({ chunkData }) => Buffer.from(chunkData)), totalBytes);
-      if (!hasZipSignature(fileData)) throw new InvalidZipError();
+      const firstChunk = chunks[0];
+      if (!firstChunk || !hasZipSignature(firstChunk.chunkData)) throw new InvalidZipError();
+      const fileData = Buffer.concat(chunks.map(({ chunkData }) => chunkData), totalBytes);
 
       const created = await tx.productAsset.create({
         data: {
@@ -74,7 +75,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       }
       await tx.productAssetUpload.delete({ where: { id: uploadId } });
       return created;
-    }, { maxWait: 10_000, timeout: 60_000 });
+    }, { maxWait: 10_000, timeout: 300_000 });
 
     return NextResponse.json({ asset }, { status: 201 });
   } catch (error) {

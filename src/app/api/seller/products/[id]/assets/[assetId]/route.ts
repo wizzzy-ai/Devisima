@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
-import { readProductAsset, removePrivateAsset } from "@/lib/products/private-storage";
+import { readProductAsset, removePrivateAsset, streamProductAsset } from "@/lib/products/private-storage";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 type Context = { params: Promise<{ id: string; assetId: string }> };
 
@@ -34,7 +35,7 @@ export async function GET(_request: Request, { params }: Context) {
   if (!asset || asset.kind !== "FILE") return NextResponse.json({ message: "Private product file not found." }, { status: 404 });
   try {
     const bytes = await readProductAsset(asset);
-    return new Response(bytes, {
+    return new Response(streamProductAsset(bytes), {
       headers: {
         "Content-Type": "application/zip",
         "Content-Length": String(asset.sizeBytes),

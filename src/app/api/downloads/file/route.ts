@@ -3,9 +3,10 @@ import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { verifyDownloadToken } from "@/lib/products/download-token";
-import { readProductAsset } from "@/lib/products/private-storage";
+import { readProductAsset, streamProductAsset } from "@/lib/products/private-storage";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     const bytes = await readProductAsset(file);
     await db.download.create({ data: { purchaseId: purchase.id, userId: user.id, productId: purchase.productId, fileId: file.id } });
     const asciiName = file.fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
-    return new Response(bytes, {
+    return new Response(streamProductAsset(bytes), {
       headers: {
         "Content-Type": file.mimeType,
         "Content-Length": String(bytes.byteLength || file.sizeBytes),

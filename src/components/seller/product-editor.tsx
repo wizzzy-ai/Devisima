@@ -74,7 +74,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
   async function upload(kind: "IMAGE" | "FILE", file?: File) {
     if (!file) return;
     if (kind === "FILE" && file.size > productZipMaxBytes) {
-      setMessage("Product ZIP files must be 25 MB or smaller.");
+      setMessage("Product ZIP files must be 200 MB or smaller.");
       return;
     }
     const productId = id || (await save()) || "";
@@ -514,7 +514,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
               <p className="text-sm font-semibold text-foreground">Private product ZIP</p>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">Upload the files buyers receive after a valid purchase. ZIPs are stored privately in Neon and are never exposed as public file links.</p>
               <label className="mt-4 block rounded-xl border border-dashed border-border bg-card p-4 text-sm font-semibold text-foreground">
-                Choose a ZIP file <span className="font-normal text-muted-foreground">(up to 25 MB)</span>
+                Choose a ZIP file <span className="font-normal text-muted-foreground">(up to 200 MB)</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"

@@ -1,4 +1,4 @@
-export const productZipMaxBytes = 25 * 1024 * 1024;
+export const productZipMaxBytes = 200 * 1024 * 1024;
 export const productZipChunkBytes = 4 * 1024 * 1024;
 export const productZipUploadLifetimeMs = 24 * 60 * 60 * 1000;
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
 import { createPrivateAssetUpload, isDirectPrivateUploadEnabled, PrivateAssetInputError } from "@/lib/products/private-storage";
+import { productZipMaxBytes } from "@/lib/products/zip-upload";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
@@ -11,7 +12,7 @@ const uploadRequestSchema = z.object({
   kind: z.enum(["IMAGE", "FILE"]),
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.string().max(100),
-  sizeBytes: z.number().int().positive().max(25 * 1024 * 1024),
+  sizeBytes: z.number().int().positive().max(productZipMaxBytes),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

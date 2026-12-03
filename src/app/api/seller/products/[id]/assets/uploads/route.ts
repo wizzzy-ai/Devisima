@@ -17,7 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!access.user) return access.response;
   const { id } = await params;
   const parsed = uploadSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ message: "Choose a valid .zip file no larger than 25 MB." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ message: "Choose a valid .zip file no larger than 200 MB." }, { status: 400 });
   if (!parsed.data.fileName.toLowerCase().endsWith(".zip")) {
     return NextResponse.json({ message: "Choose a valid .zip file." }, { status: 400 });
   }

@@ -8,6 +8,7 @@ import { hasZipSignature, productZipMaxBytes } from "@/lib/products/zip-upload";
 
 const maxImageBytes = 10 * 1024 * 1024;
 const maxZipBytes = productZipMaxBytes;
+const assetResponseChunkBytes = 1024 * 1024;
 const uploadExpirySeconds = 5 * 60;
 const imageExtensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 const validStoredKey = /^(?:[0-9a-f-]{36}|pending\/[0-9a-f-]{36})\.(?:png|jpg|webp|gif|zip)$/i;
@@ -144,7 +145,7 @@ export async function createPrivateAssetUpload(input: {
     throw new PrivateAssetInputError("Upload a valid .zip product file.");
   }
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > maximum) {
-    throw new PrivateAssetInputError(input.kind === "IMAGE" ? "Images must be 10 MB or smaller." : "Product ZIP files must be 25 MB or smaller.");
+    throw new PrivateAssetInputError(input.kind === "IMAGE" ? "Images must be 10 MB or smaller." : "Product ZIP files must be 200 MB or smaller.");
   }
   const key = `pending/${randomUUID()}.${extension}`;
   const claims: UploadClaims = {
@@ -230,7 +231,7 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
     extension = imageExtensions[detected];
     mimeType = detected;
   } else {
-    if (file.size > maxZipBytes) throw new Error("Product ZIP files must be 25 MB or smaller.");
+    if (file.size > maxZipBytes) throw new Error("Product ZIP files must be 200 MB or smaller.");
     if (!file.name.toLowerCase().endsWith(".zip") || !hasZipSignature(bytes)) throw new Error("Upload a valid .zip product file.");
     extension = "zip";
     mimeType = "application/zip";
@@ -267,9 +268,24 @@ export async function readPrivateAsset(storageKey: string) {
 }
 
 export async function readProductAsset(asset: { storageKey: string | null; fileData: Uint8Array | null }) {
-  if (asset.fileData !== null) return Buffer.from(asset.fileData);
+  if (asset.fileData !== null) return Buffer.isBuffer(asset.fileData) ? asset.fileData : Buffer.from(asset.fileData);
   if (!asset.storageKey) throw new Error("The product asset has no storage location.");
   return readPrivateAsset(asset.storageKey);
+}
+
+export function streamProductAsset(bytes: Uint8Array) {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(offset + assetResponseChunkBytes, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+    },
+  });
 }
 
 export async function removePrivateAsset(storageKey: string) {

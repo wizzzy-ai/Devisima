@@ -101,7 +101,7 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 
 - Product images use a server-only storage adapter. In development without S3 variables it uses `PRIVATE_PRODUCT_STORAGE_DIR`; in production it requires the configured private S3-compatible bucket. ZIP file bytes and profile photos are stored in PostgreSQL.
 - The bucket is never public. Browser uploads use five-minute presigned `PUT` URLs; a server-side finalize request checks the signed upload claims, object size, and file signature before moving the object from `pending/` to its permanent key and writing database metadata. Unfinalized objects must expire automatically.
-- Product image uploads bypass Vercel's function request-body limit with direct bucket uploads. ZIP uploads are sent in 4 MB chunks, assembled and verified server-side, then saved as binary data in PostgreSQL. This preserves the 25 MB ZIP limit while keeping each request below Vercel's body limit. Profile photos are posted through the app and stored in PostgreSQL, with a 4 MB limit to stay below the function request-body limit. Local filesystem product image uploads are retained only for development and must not be used as production storage on Vercel.
+- Product image uploads bypass Vercel's function request-body limit with direct bucket uploads. ZIP uploads are sent in 4 MB chunks, assembled and verified server-side, then saved as binary data in PostgreSQL. This supports ZIPs up to 200 MB while keeping each request below Vercel's body limit; authorized ZIP downloads are streamed to stay within Vercel's response-size limit. Profile photos are posted through the app and stored in PostgreSQL, with a 4 MB limit to stay below the function request-body limit. Local filesystem product image uploads are retained only for development and must not be used as production storage on Vercel.
 - Configure bucket CORS to allow image `PUT` requests from the exact production app origin with the `Content-Type` and `Content-Length` headers. ZIP uploads do not use the bucket. Do not allow public `GET`, wildcard origins, or browser access to bucket credentials. Keep provider public-access blocking enabled.
 - A typical S3 CORS rule is `AllowedOrigins: ["https://your-production-domain"]`, `AllowedMethods: ["PUT"]`, `AllowedHeaders: ["content-type", "content-length"]`, with a short `MaxAgeSeconds`. Replace the origin with the exact app origin; add a separate localhost origin only to a development bucket if needed.
 - Configure an object lifecycle rule to delete objects under `pending/` after one day. Restrict application credentials to the bucket's object read/write/delete operations; do not grant bucket administration or listing unless the provider requires it.
@@ -176,7 +176,7 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 - [ ] Exact-origin upload CORS and one-day `pending/` lifecycle rule configured
 - [ ] Existing local assets transferred with unchanged storage keys and verified
 - [ ] Uploaded paid files are outside public/static paths
-- [ ] Presigned image upload and server-side size/signature finalization tested; chunked Neon ZIP upload and download tested at the 25 MB limit
+- [ ] Presigned image upload and server-side size/signature finalization tested; chunked Neon ZIP upload and streamed download tested at the 200 MB limit
 - [ ] Purchase ownership, short-lived access, and download logging tested
 - [ ] Storage permissions, backup, restore, and credential rotation verified
 
