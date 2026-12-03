@@ -27,6 +27,7 @@ export async function POST(request: Request) {
   try {
     const application = await db.sellerApplication.findFirst({
       where: { userId: user.id, status: "APPROVED" },
+      select: { id: true },
     });
 
     if (!application) {

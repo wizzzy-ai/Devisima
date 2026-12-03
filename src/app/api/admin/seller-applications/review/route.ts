@@ -22,7 +22,20 @@ export async function POST(request: Request) {
     const result = await db.$transaction(async (tx) => {
       const application = await tx.sellerApplication.findUnique({
         where: { id: parsed.data.applicationId },
-        include: { user: { select: { id: true, name: true, role: true } } },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          version: true,
+          storeName: true,
+          description: true,
+          productTypes: true,
+          technologies: true,
+          portfolioUrl: true,
+          githubUrl: true,
+          whyJoin: true,
+          user: { select: { id: true, name: true, role: true } },
+        },
       });
       if (!application) return { kind: "NOT_FOUND" as const };
       if (application.status !== "PENDING") return { kind: "ALREADY_REVIEWED" as const };

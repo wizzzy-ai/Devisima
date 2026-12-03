@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       const existing = await tx.sellerApplication.findFirst({
         where: applicationId ? { id: applicationId, userId: user.id } : { userId: user.id },
         orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, version: true },
       });
 
       if (applicationId) {
@@ -99,6 +100,7 @@ export async function POST(request: Request) {
 
       const created = await tx.sellerApplication.create({
         data: { userId: user.id, ...applicationData },
+        select: { id: true, version: true, storeName: true, createdAt: true },
       });
       await tx.sellerApplicationHistory.create({
         data: {

@@ -143,7 +143,12 @@ export async function approveSellerApplication(applicationId: string, adminId: s
 
   const application = await db.sellerApplication.findUnique({
     where: { id: applicationId },
-    include: { user: true },
+    select: {
+      status: true,
+      userId: true,
+      storeName: true,
+      user: { select: { name: true, email: true } },
+    },
   });
 
   if (!application) {
@@ -164,6 +169,7 @@ export async function approveSellerApplication(applicationId: string, adminId: s
         reviewedById: adminId,
         reviewedAt: new Date(),
       },
+      select: { id: true },
     });
 
     // Update user role to SELLER
@@ -212,7 +218,12 @@ export async function rejectSellerApplication(applicationId: string, adminId: st
 
   const application = await db.sellerApplication.findUnique({
     where: { id: applicationId },
-    include: { user: true },
+    select: {
+      status: true,
+      userId: true,
+      storeName: true,
+      user: { select: { name: true, email: true } },
+    },
   });
 
   if (!application) {
@@ -231,6 +242,7 @@ export async function rejectSellerApplication(applicationId: string, adminId: st
       reviewedById: adminId,
       reviewedAt: new Date(),
     },
+    select: { id: true },
   });
 
   await createAuditLog({

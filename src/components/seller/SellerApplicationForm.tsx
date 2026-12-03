@@ -109,39 +109,59 @@ export function SellerApplicationForm({ initialApplication, resubmission = false
         <textarea name="description" required minLength={40} maxLength={2000} rows={4} defaultValue={initialApplication?.description} className={fieldClass} placeholder="Tell us briefly about yourself and what you build." />
       </div>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-foreground">What do you plan to sell? <span className="font-normal text-muted-foreground">(Select all that apply)</span></legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <fieldset className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+        <legend className="flex w-full flex-wrap items-baseline justify-between gap-2 text-sm font-semibold text-foreground">
+          <span>What do you plan to sell? <span className="font-normal text-muted-foreground">(Select all that apply)</span></span>
+          <span className="text-xs font-normal text-muted-foreground">{selectedProductTypes.length} selected</span>
+        </legend>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {productTypeOptions.map((option) => (
-            <label key={option} className="flex cursor-pointer items-center justify-between gap-3 text-sm text-muted-foreground">
-              <span>{option}</span>
+            <label
+              key={option}
+              className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-primary/30 ${
+                selectedProductTypes.includes(option)
+                  ? "border-primary bg-primary/5 text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted/60"
+              }`}
+            >
               <input
                 type="checkbox"
                 name="productTypes"
                 value={option}
                 checked={selectedProductTypes.includes(option)}
                 onChange={(event) => setSelectedProductTypes((current) => event.target.checked ? [...current, option] : current.filter((value) => value !== option))}
-                className="h-5 w-5 shrink-0 cursor-pointer accent-primary"
+                className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
               />
+              <span className="font-semibold">{option}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-foreground">Technologies <span className="font-normal text-muted-foreground">(Select all that apply)</span></legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <fieldset className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+        <legend className="flex w-full flex-wrap items-baseline justify-between gap-2 text-sm font-semibold text-foreground">
+          <span>Technologies <span className="font-normal text-muted-foreground">(Select all that apply)</span></span>
+          <span className="text-xs font-normal text-muted-foreground">{selectedTechnologies.length} selected</span>
+        </legend>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {technologyOptions.map((option) => (
-            <label key={option} className="flex cursor-pointer items-center justify-between gap-3 text-sm text-muted-foreground">
-              <span>{option}</span>
+            <label
+              key={option}
+              className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-primary/30 ${
+                selectedTechnologies.includes(option)
+                  ? "border-primary bg-primary/5 text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted/60"
+              }`}
+            >
               <input
                 type="checkbox"
                 name="technologies"
                 value={option}
                 checked={selectedTechnologies.includes(option)}
                 onChange={(event) => setSelectedTechnologies((current) => event.target.checked ? [...current, option] : current.filter((value) => value !== option))}
-                className="h-5 w-5 shrink-0 cursor-pointer accent-primary"
+                className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
               />
+              <span className="font-semibold">{option}</span>
             </label>
           ))}
         </div>

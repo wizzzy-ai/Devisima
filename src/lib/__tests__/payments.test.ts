@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "@jest/globals";
+import { describe, it, expect } from "@jest/globals";
 import { db } from "@/lib/db/prisma";
 import { verifyPaystackTransaction } from "@/lib/payments/paystack";
 import { confirmPaystackPayment } from "@/lib/payments/fulfill-order";
@@ -6,6 +6,7 @@ import { reconcileSuccessfulRefundEarnings } from "@/lib/earnings/refunds";
 import { detectPaymentRisk, detectPayoutRisk } from "@/lib/security/risk-detection";
 import { createHmac } from "node:crypto";
 import { isFreshTwelveAITimestamp, validTwelveAIWebhookSignature } from "@/lib/payments/twelveai-webhook";
+import { resolveTwelveAIMode } from "@/lib/payments/twelveai-config";
 import { normalizeTwelveAIPaymentStatus } from "@/lib/payments/twelveai";
 
 describe("Payment Processing Tests", () => {
@@ -18,6 +19,37 @@ describe("Payment Processing Tests", () => {
       expect(validTwelveAIWebhookSignature(rawBody, signature, secret)).toBe(true);
       expect(validTwelveAIWebhookSignature(`${rawBody} `, signature, secret)).toBe(false);
       expect(validTwelveAIWebhookSignature(rawBody, "invalid", secret)).toBe(false);
+    });
+
+    describe("TwelveAI mode configuration", () => {
+      const liveConfig = {
+        mode: "live",
+        secretKey: "tw_live_example",
+        publicKey: "tw_pub_live_example",
+        webhookSecret: "whsec_live_example",
+        nodeEnv: "production",
+        appUrl: new URL("https://devisima.example"),
+      };
+
+      it("allows live mode only on production with matching live credentials and an HTTPS origin", () => {
+        expect(resolveTwelveAIMode(liveConfig)).toBe("live");
+      });
+
+      it("rejects live mode outside production or without the live webhook secret", () => {
+        expect(resolveTwelveAIMode({ ...liveConfig, nodeEnv: "development" })).toBeNull();
+        expect(resolveTwelveAIMode({ ...liveConfig, webhookSecret: "" })).toBeNull();
+        expect(resolveTwelveAIMode({ ...liveConfig, appUrl: new URL("http://localhost:3000") })).toBeNull();
+      });
+
+      it("continues to allow a valid test key in development", () => {
+        expect(resolveTwelveAIMode({
+          mode: "test",
+          secretKey: "tw_test_example",
+          publicKey: "tw_pub_test_example",
+          nodeEnv: "development",
+          appUrl: new URL("http://localhost:3000"),
+        })).toBe("test");
+      });
     });
 
     it("rejects stale or malformed webhook timestamps", () => {

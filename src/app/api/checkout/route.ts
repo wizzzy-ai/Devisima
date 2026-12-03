@@ -5,7 +5,7 @@ import { db } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { MARKETPLACE_CURRENCY, MARKETPLACE_CURRENCY_MINOR_UNITS } from "@/lib/marketplace/config";
 import { initializePaystackTransaction } from "@/lib/payments/paystack";
-import { initializeTwelveAIPayment, isTwelveAITestConfigured } from "@/lib/payments/twelveai";
+import { initializeTwelveAIPayment, isTwelveAIConfigured } from "@/lib/payments/twelveai";
 import { releaseCouponUsage, reserveCouponUsage, validateCouponForCart } from "@/lib/coupons";
 import { createNotification, sendNotificationEmail } from "@/lib/notifications";
 import { POLICY_VERSIONS, recordPolicyAcceptance } from "@/lib/policy-acceptance";
@@ -34,8 +34,8 @@ export async function POST(request: Request) {
   const parsed = checkoutInitializationSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: "Refresh your checkout and try again." }, { status: 400 });
   const { idempotencyKey, paymentProvider, expectedItems, couponCode } = parsed.data;
-  if (paymentProvider === "TWELVEAI" && !isTwelveAITestConfigured()) {
-    return NextResponse.json({ message: "TwelveAI test checkout is not configured." }, { status: 503 });
+  if (paymentProvider === "TWELVEAI" && !isTwelveAIConfigured()) {
+    return NextResponse.json({ message: "TwelveAI checkout is not enabled for this environment." }, { status: 503 });
   }
   const checkoutIdempotencyKey = `${paymentProvider}:${idempotencyKey}`;
   const previous = await priorAttempt(user.id, checkoutIdempotencyKey)

@@ -2,8 +2,7 @@
 
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { ProductType } from "@prisma/client";
-import { SlidersHorizontal } from "lucide-react";
-import SquishSwitch from "@/components/ui/SquishSwitch";
+import { Check, SlidersHorizontal } from "lucide-react";
 
 interface FilterSidebarProps {
   categories: Array<{ id: string; name: string; slug: string; icon?: string | null }>;
@@ -42,12 +41,12 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
     <aside className="w-full flex-shrink-0 lg:w-60">
       <details className="group rounded-2xl border border-border bg-card p-4 lg:sticky lg:top-36 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0" open>
        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 lg:mb-5 lg:cursor-default [&::-webkit-details-marker]:hidden">
-        <div className="flex items-center justify-between">
+        <div className="flex w-full items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-semibold text-foreground"><SlidersHorizontal className="h-4 w-4 text-primary" /> Refine results</h2>
           {hasActiveFilters && (
             <button
               onClick={clearAllFilters}
-              className="text-sm font-medium text-primary hover:underline"
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
             >
               Clear all
             </button>
@@ -59,82 +58,100 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
 
        <div className="mt-5 grid gap-5 border-t border-border pt-5 sm:grid-cols-2 lg:mt-0 lg:grid-cols-1 lg:gap-6 lg:border-0 lg:pt-0">
         {/* Category */}
-        <div>
-          <h3 className="text-sm font-medium text-foreground mb-3">Category</h3>
-          <div className="space-y-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+          <h3 className="text-sm font-semibold text-foreground">Category</h3>
+          <div className="grid max-h-64 gap-2 overflow-y-auto overscroll-contain pr-1">
             {categories.map((category) => (
-              <div key={category.id} className="flex items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">{category.name}</span>
-                <SquishSwitch
-                  checked={currentCategory === category.slug}
-                  onChange={(checked) => updateFilter("category", checked ? category.slug : null)}
-                  ariaLabel={`${category.name} category filter`}
-                  trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={36} height={20} radius={10} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}
-                />
-              </div>
+              <FilterChoice
+                key={category.id}
+                label={category.name}
+                selected={currentCategory === category.slug}
+                onClick={() => updateFilter("category", currentCategory === category.slug ? null : category.slug)}
+              />
             ))}
           </div>
-        </div>
+        </section>
 
         {/* Product Type */}
-        <div>
-          <h3 className="text-sm font-medium text-foreground mb-3">Product Type</h3>
-          <div className="space-y-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+          <h3 className="text-sm font-semibold text-foreground">Product Type</h3>
+          <div className="grid gap-2">
             {Object.values(ProductType).map((type) => (
-              <div key={type} className="flex items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">{formatProductType(type)}</span>
-                <SquishSwitch
-                  checked={currentProductType === type}
-                  onChange={(checked) => updateFilter("productType", checked ? type : null)}
-                  ariaLabel={`${formatProductType(type)} product type filter`}
-                  trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={36} height={20} radius={10} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}
-                />
-              </div>
+              <FilterChoice
+                key={type}
+                label={formatProductType(type)}
+                selected={currentProductType === type}
+                onClick={() => updateFilter("productType", currentProductType === type ? null : type)}
+              />
             ))}
           </div>
-        </div>
+        </section>
 
         {/* Price Range */}
-        <div>
-          <h3 className="text-sm font-medium text-foreground mb-3">Price Range</h3>
-          <div className="space-y-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+          <h3 className="text-sm font-semibold text-foreground">Price Range</h3>
+          <div className="grid gap-2">
             <input
               type="number"
               placeholder="Min price"
               value={currentMinPrice || ""}
               onChange={(e) => updateFilter("minPrice", e.target.value || null)}
-              className="w-full px-3 py-2 text-sm border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+              aria-label="Minimum price"
+              className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
             />
             <input
               type="number"
               placeholder="Max price"
               value={currentMaxPrice || ""}
               onChange={(e) => updateFilter("maxPrice", e.target.value || null)}
-              className="w-full px-3 py-2 text-sm border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20"
+              aria-label="Maximum price"
+              className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
             />
           </div>
-        </div>
+        </section>
 
         {/* Rating */}
-        <div>
-          <h3 className="text-sm font-medium text-foreground mb-3">Minimum Rating</h3>
-          <div className="space-y-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+          <h3 className="text-sm font-semibold text-foreground">Minimum Rating</h3>
+          <div className="grid gap-2">
             {[4, 3, 2].map((rating) => (
-              <div key={rating} className="flex items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">{rating}+ stars</span>
-                <SquishSwitch
-                  checked={currentMinRating === rating.toString()}
-                  onChange={(checked) => updateFilter("minRating", checked ? rating.toString() : null)}
-                  ariaLabel={`${rating} stars and up filter`}
-                  trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={36} height={20} radius={10} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}
-                />
-              </div>
+              <FilterChoice
+                key={rating}
+                label={`${rating}+ stars`}
+                selected={currentMinRating === rating.toString()}
+                onClick={() => updateFilter("minRating", currentMinRating === rating.toString() ? null : rating.toString())}
+              />
             ))}
           </div>
-        </div>
+        </section>
        </div>
       </details>
     </aside>
+  );
+}
+
+function FilterChoice({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+        selected
+          ? "border-primary bg-primary/5 text-foreground"
+          : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted/60"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+          selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+        }`}
+      >
+        {selected && <Check className="h-3 w-3" strokeWidth={3} />}
+      </span>
+      <span className={selected ? "font-semibold" : "font-medium"}>{label}</span>
+    </button>
   );
 }
 

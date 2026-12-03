@@ -1,19 +1,31 @@
 import "server-only";
 
-import { getAppUrl } from "@/lib/app-url";
+import { getAppUrl, getOptionalAppBaseUrl } from "@/lib/app-url";
+import { resolveTwelveAIMode, type TwelveAIMode } from "@/lib/payments/twelveai-config";
+
+export type { TwelveAIMode } from "@/lib/payments/twelveai-config";
 
 const TWELVEAI_API = "https://api.twelveai.app/api/business/v1";
 
+export function getTwelveAIMode(): TwelveAIMode | null {
+  return resolveTwelveAIMode({
+    mode: process.env.TWELVEAI_MODE?.trim(),
+    secretKey: process.env.TWELVEAI_SECRET_KEY?.trim(),
+    publicKey: process.env.TWELVEAI_PUBLIC_KEY?.trim(),
+    webhookSecret: process.env.TWELVEAI_WEBHOOK_SECRET,
+    nodeEnv: process.env.NODE_ENV,
+    appUrl: getOptionalAppBaseUrl(),
+  });
+}
+
 function secretKey() {
   const key = process.env.TWELVEAI_SECRET_KEY?.trim();
-  if (process.env.TWELVEAI_MODE !== "test" || !key?.startsWith("tw_test_")) {
-    throw new Error("TwelveAI is restricted to test mode. Configure a TwelveAI test secret key.");
-  }
+  if (!getTwelveAIMode() || !key) throw new Error("TwelveAI is not configured for this environment.");
   return key;
 }
 
-export function isTwelveAITestConfigured() {
-  return process.env.TWELVEAI_MODE === "test" && Boolean(process.env.TWELVEAI_SECRET_KEY?.trim().startsWith("tw_test_"));
+export function isTwelveAIConfigured() {
+  return getTwelveAIMode() !== null;
 }
 
 async function twelveAIRequest<T>(path: string, init: RequestInit): Promise<T> {

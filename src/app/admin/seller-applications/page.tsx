@@ -17,7 +17,19 @@ export default async function AdminSellerApplicationsPage() {
   const applications = await db.sellerApplication.findMany({
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     take: 100,
-    include: {
+    select: {
+      id: true,
+      storeName: true,
+      status: true,
+      description: true,
+      whyJoin: true,
+      productTypes: true,
+      technologies: true,
+      portfolioUrl: true,
+      githubUrl: true,
+      createdAt: true,
+      adminNotes: true,
+      reviewedAt: true,
       user: {
         select: {
           name: true,
@@ -33,7 +45,15 @@ export default async function AdminSellerApplicationsPage() {
       reviewedBy: { select: { name: true } },
       history: {
         orderBy: { createdAt: "desc" },
-        include: { reviewer: { select: { name: true } } },
+        select: {
+          id: true,
+          action: true,
+          version: true,
+          createdAt: true,
+          reason: true,
+          internalNote: true,
+          reviewer: { select: { name: true } },
+        },
       },
     },
   });

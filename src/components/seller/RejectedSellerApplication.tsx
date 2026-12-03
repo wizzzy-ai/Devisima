@@ -26,7 +26,9 @@ type ApplicationValues = {
   }>;
 };
 
-export function RejectedSellerApplication({ application }: { application: ApplicationValues }) {
+export function RejectedSellerApplication({ application }: {
+  application: ApplicationValues;
+}) {
   const [editing, setEditing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const rejected = application.status === "REJECTED";

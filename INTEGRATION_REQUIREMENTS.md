@@ -222,13 +222,13 @@ The following documents must be reviewed by a qualified Nigerian lawyer:
 5. Implement any additional compliance measures required
 6. Document the final confirmed integration approach
 
-## TwelveAI Business test-mode checkout
+## TwelveAI Business checkout
 
-TwelveAI is an additional checkout option; Paystack remains the default and its existing keys, routes, and payout configuration are unchanged. TwelveAI initialization is hard-restricted to `TWELVEAI_MODE=test` and a `tw_test_` secret key. Do not configure a live TwelveAI key or enable live payments as part of this integration.
+TwelveAI is an additional checkout option; Paystack remains available and its existing keys, routes, and payout configuration are unchanged. Test mode remains the default. Live mode is accepted only by a production server with a `tw_live_` secret key, a live webhook signing secret, an HTTPS `NEXT_PUBLIC_APP_URL`, and a matching live public key if one is configured. Local development cannot initialize live payments.
 
 ### Server environment
 
-Set these values in local development or an isolated staging environment:
+For local development or isolated staging, use test credentials:
 
 ```env
 TWELVEAI_SECRET_KEY=tw_test_...
@@ -237,9 +237,22 @@ TWELVEAI_MODE=test
 TWELVEAI_WEBHOOK_SECRET=...
 ```
 
-`TWELVEAI_SECRET_KEY` and `TWELVEAI_WEBHOOK_SECRET` are server-only. `TWELVEAI_PUBLIC_KEY` is listed for the provider's test key pair but is not needed by Devisima's hosted-checkout API. Do not rename any of these to `NEXT_PUBLIC_*`. Apply database migrations with `npm run db:deploy`.
+`TWELVEAI_SECRET_KEY` and `TWELVEAI_WEBHOOK_SECRET` are server-only. `TWELVEAI_PUBLIC_KEY` is not used by Devisima's hosted-checkout API, but when supplied its prefix must match the selected mode. Do not rename any TwelveAI variable to a `NEXT_PUBLIC_*` name. The example configuration intentionally remains in test mode.
 
-The checkout sends the authenticated buyer email and server-calculated order total (converted from NGN to kobo), a unique payment reference, the same-origin `/checkout/callback` URL, and internal order metadata to TwelveAI. TwelveAI checkout is shown only when a test secret key and test mode are configured. The callback and `/api/payments/verify` endpoint confirm payment with TwelveAI; the signed webhook endpoint `/api/payments/twelveai/webhook` also verifies the transaction with TwelveAI before fulfillment. Both feed the existing atomic order, purchase, download-access, sales, and earnings flow. Duplicate events/repeated confirmation do not create duplicate purchase or seller ledger rows. The 15% commission and 85% seller allocation remain in Devisima's fulfillment ledger; no split or payout is sent by test-mode payment initialization.
+The checkout sends the authenticated buyer email and server-calculated order total (converted from NGN to kobo), a unique payment reference, the same-origin `/checkout/callback` URL, and internal order metadata to TwelveAI. The callback and `/api/payments/verify` endpoint confirm payment with TwelveAI; the signed webhook endpoint `/api/payments/twelveai/webhook` also verifies the transaction with TwelveAI before fulfillment. Both feed the existing atomic order, purchase, download-access, sales, and earnings flow. Duplicate events/repeated confirmation do not create duplicate purchase or seller ledger rows. The 15% commission and 85% seller allocation remain in Devisima's fulfillment ledger; this checkout does not configure TwelveAI split payments or transfer funds to sellers.
+
+### Preparing live mode
+
+Live keys charge real customers. Do not put live credentials in chat, source control, `.env.example`, or client-side variables.
+
+1. Confirm the TwelveAI business account is approved for live payments and its live payment methods and settlement account are configured.
+2. Deploy this code to the production app with a public HTTPS `NEXT_PUBLIC_APP_URL`.
+3. In TwelveAI's **live-mode** webhook settings, register `https://<production-origin>/api/payments/twelveai/webhook` and configure a signing secret. Test and live webhook settings/secrets are mode-specific.
+4. Add the live `TWELVEAI_SECRET_KEY`, the matching `TWELVEAI_WEBHOOK_SECRET`, and `TWELVEAI_MODE=live` to the production environment only. If `TWELVEAI_PUBLIC_KEY` is present, use the matching `tw_pub_live_` value. Never change local `.env` to live mode.
+5. Redeploy and confirm checkout displays **TwelveAI (Live)**. The application rejects live mode outside `NODE_ENV=production`, with a test key, without the live webhook secret, or without a valid HTTPS app origin.
+6. Make a deliberate, low-value real purchase only after confirming the product price and refund terms. Verify the transaction in TwelveAI and Devisima; real money will be charged.
+
+TwelveAI checkout currently settles the buyer's full payment to the configured TwelveAI business balance. Devisima's 15% commission/85% seller allocation is an internal ledger calculation only; seller payouts must be handled separately. Do not represent that ledger as an automatic split or payout.
 
 ### Purchase and security test steps
 

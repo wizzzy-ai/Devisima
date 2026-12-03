@@ -15,7 +15,20 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
   const application = await db.sellerApplication.findFirst({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
-    include: {
+    select: {
+      id: true,
+      status: true,
+      version: true,
+      storeName: true,
+      description: true,
+      productTypes: true,
+      technologies: true,
+      portfolioUrl: true,
+      githubUrl: true,
+      whyJoin: true,
+      rejectionReason: true,
+      reviewedAt: true,
+      createdAt: true,
       history: {
         orderBy: { createdAt: "desc" },
         select: { action: true, version: true, reason: true, createdAt: true },
