@@ -218,7 +218,7 @@ export function SellerApplicationForm({ initialApplication, resubmission = false
           {pending ? (
             <>
               <LoaderCircle className="h-4 w-4 animate-spin" />
-              Submitting applicationâ€¦
+              Submitting application
             </>
           ) : (
             resubmission ? "Resubmit application" : "Submit application"
