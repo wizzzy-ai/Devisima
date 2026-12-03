@@ -40,8 +40,14 @@ export default async function DashboardPage() {
 
       {user.role === "USER" && (
         <>
-          <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Your account</p><h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">At a glance</h2></div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Your account</p>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">At a glance</h2>
+            </div>
+            <p className="max-w-md text-sm leading-6 text-muted-foreground">A quick look at your marketplace activity and account.</p>
+          </div>
+          <div className="mb-8 grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
             <DashboardStatCard
               title="Purchases"
               value={buyerAnalytics?.purchases ?? 0}
