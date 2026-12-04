@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Play } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 
-type GalleryImage = { src: string; alt: string };
+type GalleryImage = { src: string; alt: string; isCover: boolean };
 
 export function ProductGallery({
   title,
@@ -31,10 +31,10 @@ export function ProductGallery({
   }
 
   const images: GalleryImage[] = [
-    ...assets.map((asset) => ({ src: `/api/products/assets/${asset.id}`, alt: `${title} screenshot${asset.isCover ? "" : `: ${asset.fileName}`}` })),
+    ...assets.map((asset) => ({ src: `/api/products/assets/${asset.id}`, alt: `${title} screenshot${asset.isCover ? "" : `: ${asset.fileName}`}`, isCover: asset.isCover })),
     ...legacyImages
       .filter((src) => !assets.some((asset) => src === `/api/products/assets/${asset.id}`))
-      .map((src, index) => ({ src: safeImageSource(src), alt: `${title} screenshot ${index + 1}` }))
+      .map((src, index) => ({ src: safeImageSource(src), alt: `${title} screenshot ${index + 1}`, isCover: index === 0 }))
       .filter((image): image is GalleryImage => Boolean(image.src)),
   ];
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -63,7 +63,7 @@ export function ProductGallery({
         }}
       >
         {selected && !imageFailed ? (
-          <Image src={selected.src} alt={selected.alt} fill unoptimized={!selected.src.startsWith("/api/products/assets/")} priority sizes="(max-width: 1024px) 100vw, 60vw" className="object-contain" onError={() => setImageFailed(true)} />
+          <Image src={selected.src} alt={selected.alt} fill unoptimized={!selected.src.startsWith("/api/products/assets/")} priority sizes="(max-width: 1024px) 100vw, 60vw" className={selected.isCover ? "object-fill" : "object-contain"} onError={() => setImageFailed(true)} />
         ) : demoUrl ? (
           <WebsitePreview siteUrl={demoUrl} title={title} className="h-full w-full object-cover" />
         ) : (
