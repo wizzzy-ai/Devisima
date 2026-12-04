@@ -42,12 +42,12 @@ Configure values independently for local development, staging, and production. N
 | PAYMENTS | `PAYSTACK_TRANSFERS_ENABLED` | Defaults to disabled. Set `true` only after configuring and verifying Paystack transfers in staging and approving payout operations. |
 | PAYMENTS | `PAYSTACK_CALLBACK_URL` | Optional override; if set, it must be `NEXT_PUBLIC_APP_URL/checkout/callback` exactly. Otherwise the callback is derived from the app URL. |
 | SECURITY | `PAYOUT_ENCRYPTION_KEY` | Required for payout account encryption; base64 encoding of exactly 32 random bytes. Back it up securely because losing it prevents decryption of saved payout account numbers. |
-| STORAGE | `S3_BUCKET` | Required private bucket for product images. ZIP product files and profile photos are stored in PostgreSQL. Keep the bucket's public access blocked. |
-| STORAGE | `S3_REGION` | Required region understood by the selected provider (for example, `auto` for a compatible provider that requires it). |
-| STORAGE | `S3_ACCESS_KEY_ID` | Required server-only credential with only the object operations/prefix access needed by the app. |
-| STORAGE | `S3_SECRET_ACCESS_KEY` | Required server-only secret. Never expose it to the browser or commit it. |
-| STORAGE | `S3_ENDPOINT` | Optional for AWS S3; set the provider's HTTPS S3-compatible endpoint for other services. |
-| STORAGE | `S3_FORCE_PATH_STYLE` | Optional; set `true` only if the provider requires path-style bucket URLs. |
+| STORAGE | `AWS_ACCESS_KEY_ID` | Required Neon Object Storage credential for the private `product-assets` bucket. Keep it server-side. |
+| STORAGE | `AWS_SECRET_ACCESS_KEY` | Required Neon Object Storage secret. Never expose it to the browser or commit it. |
+| STORAGE | `AWS_ENDPOINT_URL_S3` | Required Neon branch storage endpoint. |
+| STORAGE | `AWS_REGION` | Required Neon Object Storage region. |
+| STORAGE | `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` | Optional legacy/custom S3-compatible storage overrides. |
+| STORAGE | `S3_FORCE_PATH_STYLE` | Optional; set `true` only if a custom S3-compatible provider requires path-style bucket URLs. |
 | STORAGE | `PRIVATE_PRODUCT_STORAGE_DIR` | Development-only local filesystem path for product images. Do not use this for production on Vercel. |
 
 `DIRECT_URL` and `EMAIL_SERVER` are intentionally omitted: the current Prisma and email implementations do not read them. `.env.example` contains placeholders only.
@@ -99,10 +99,10 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 
 ## Files and storage
 
-- Product images use a server-only storage adapter. In development without S3 variables it uses `PRIVATE_PRODUCT_STORAGE_DIR`; in production it requires the configured private S3-compatible bucket. ZIP file bytes and profile photos are stored in PostgreSQL.
+- Product images use the private Neon Object Storage bucket `product-assets`, declared in `neon.ts`. Run `neon deploy` to provision it and pull its `AWS_*` variables locally. Vercel integrations do not add Object Storage variables automatically, so add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION` to the Vercel Production environment, then redeploy. In development without cloud storage variables, images use `PRIVATE_PRODUCT_STORAGE_DIR`. ZIP file bytes and profile photos are stored in PostgreSQL.
 - The bucket is never public. Browser uploads use five-minute presigned `PUT` URLs; a server-side finalize request checks the signed upload claims, object size, and file signature before moving the object from `pending/` to its permanent key and writing database metadata. Unfinalized objects must expire automatically.
 - Product image uploads bypass Vercel's function request-body limit with direct bucket uploads. ZIP uploads are sent in 4 MB chunks, assembled and verified server-side, then saved as binary data in PostgreSQL. This supports ZIPs up to 200 MB while keeping each request below Vercel's body limit; authorized ZIP downloads are streamed to stay within Vercel's response-size limit. Profile photos are posted through the app and stored in PostgreSQL, with a 4 MB limit to stay below the function request-body limit. Local filesystem product image uploads are retained only for development and must not be used as production storage on Vercel.
-- Configure bucket CORS to allow image `PUT` requests from the exact production app origin with the `Content-Type` and `Content-Length` headers. ZIP uploads do not use the bucket. Do not allow public `GET`, wildcard origins, or browser access to bucket credentials. Keep provider public-access blocking enabled.
+- Neon-created buckets include a default CORS rule for browser `PUT` uploads. The bucket remains private: CORS does not grant public object access, and each upload uses a short-lived signed URL. ZIP uploads do not use the bucket. Keep the bucket access level private and never expose storage credentials to the browser.
 - A typical S3 CORS rule is `AllowedOrigins: ["https://your-production-domain"]`, `AllowedMethods: ["PUT"]`, `AllowedHeaders: ["content-type", "content-length"]`, with a short `MaxAgeSeconds`. Replace the origin with the exact app origin; add a separate localhost origin only to a development bucket if needed.
 - Configure an object lifecycle rule to delete objects under `pending/` after one day. Restrict application credentials to the bucket's object read/write/delete operations; do not grant bucket administration or listing unless the provider requires it.
 - Require provider-managed encryption at rest and TLS in transit. The application needs object `Get`, `Put`, and `Delete` permissions (including copy source/destination operations); do not grant bucket-policy, lifecycle, or account administration permissions to the application key.

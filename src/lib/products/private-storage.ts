@@ -36,22 +36,40 @@ type UploadClaims = {
 let s3Client: S3Client | undefined;
 
 function getS3Store() {
-  const bucket = process.env.S3_BUCKET;
-  const region = process.env.S3_REGION;
-  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
-  const endpoint = process.env.S3_ENDPOINT;
-  const configured = [bucket, region, accessKeyId, secretAccessKey, endpoint].some(Boolean);
+  const legacy = {
+    bucket: process.env.S3_BUCKET,
+    region: process.env.S3_REGION,
+    accessKeyId: process.env.S3_ACCESS_KEY_ID,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+    endpoint: process.env.S3_ENDPOINT,
+  };
+  const neon = {
+    region: process.env.AWS_REGION,
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    endpoint: process.env.AWS_ENDPOINT_URL_S3,
+  };
+  const hasLegacyStorage = Boolean(legacy.bucket && legacy.region && legacy.accessKeyId && legacy.secretAccessKey);
+  const hasNeonStorage = Boolean(neon.region && neon.accessKeyId && neon.secretAccessKey && neon.endpoint);
+  const anyStorageConfigured = Object.values(legacy).some(Boolean) || Object.values(neon).some(Boolean);
 
-  if (!configured && process.env.NODE_ENV !== "production") return null;
-  if (!bucket || !region || !accessKeyId || !secretAccessKey) {
-    throw new Error("S3 private storage is not fully configured.");
+  if (!hasLegacyStorage && !hasNeonStorage) {
+    if (!anyStorageConfigured && process.env.NODE_ENV !== "production") return null;
+    throw new Error("S3-compatible private storage is not fully configured.");
   }
+
+  const usingNeonStorage = !hasLegacyStorage;
+  const bucket = usingNeonStorage ? "product-assets" : legacy.bucket!;
+  const region = usingNeonStorage ? neon.region! : legacy.region!;
+  const accessKeyId = usingNeonStorage ? neon.accessKeyId! : legacy.accessKeyId!;
+  const secretAccessKey = usingNeonStorage ? neon.secretAccessKey! : legacy.secretAccessKey!;
+  const endpoint = usingNeonStorage ? neon.endpoint : legacy.endpoint;
 
   s3Client ??= new S3Client({
     region,
     endpoint,
-    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+    forcePathStyle: usingNeonStorage || process.env.S3_FORCE_PATH_STYLE === "true",
+    requestChecksumCalculation: "WHEN_REQUIRED",
     credentials: { accessKeyId, secretAccessKey },
   });
   return { client: s3Client, bucket };
