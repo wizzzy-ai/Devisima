@@ -6,6 +6,7 @@ import { AuthSessionProvider } from "@/components/auth/SessionProvider";
 import { DevisimaAssistant } from "@/components/assistant/DevisimaAssistant";
 import { CookieConsent } from "@/components/cookies/cookie-consent";
 import { getOptionalAppBaseUrl } from "@/lib/app-url";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
   subsets: ["latin"],
