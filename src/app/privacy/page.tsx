@@ -125,7 +125,6 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc pl-6 text-muted-foreground space-y-2">
               <li>TwelveAI for buyer checkouts and Paystack where enabled for seller payouts.</li>
-              <li>Monetag for advertising when you allow marketing cookies.</li>
               <li>Hosting, database, file-storage, and email providers.</li>
               <li>Security, analytics, and error-monitoring providers where used.</li>
               <li>Sellers when necessary to fulfil purchases or provide product support.</li>
@@ -136,7 +135,7 @@ export default function PrivacyPage() {
               We share only information reasonably necessary for the relevant purpose.
             </p>
             <p className="text-muted-foreground">
-              We do not sell personal information directly as a business practice. When you allow marketing cookies, the Monetag advertising script may share browser or device information with Monetag under its privacy and cookie policies.
+              We do not sell personal information to advertisers as a business practice.
             </p>
           </section>
 

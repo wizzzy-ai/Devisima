@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { ConsentAwareGoogleTagManager } from "@/components/analytics/ConsentAwareGoogleTagManager";
-import { ConsentAwareMonetag } from "@/components/marketing/ConsentAwareMonetag";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { AuthSessionProvider } from "@/components/auth/SessionProvider";
@@ -26,16 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-        <AuthSessionProvider>
-          {children}
-          <DevisimaAssistant />
-          <CookieConsent />
-        </AuthSessionProvider>
-        <Analytics />
-        <ConsentAwareGoogleTagManager />
-        <ConsentAwareMonetag />
-      </body>
+      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
     </html>
   );
 }

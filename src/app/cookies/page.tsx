@@ -69,9 +69,9 @@ export default function CookiesPage() {
             <p className="text-muted-foreground text-sm">Where consent is required, non-essential analytics technologies will be activated only after the required consent is obtained.</p>
             <p className="text-muted-foreground font-semibold">Marketing cookies</p>
             <p className="text-muted-foreground">
-              Devisima uses Monetag&apos;s vignette advertising script to display ads. It is activated only after you allow marketing cookies. Monetag may process browser or device information under its own privacy and cookie policies.
+              If advertising or remarketing tools are introduced, they may be used to measure campaigns or show relevant promotions.
             </p>
-            <p className="text-muted-foreground text-sm">You can change your marketing-cookie choice at any time through the cookie preferences interface.</p>
+            <p className="text-muted-foreground text-sm">Such technologies must be disclosed and managed according to applicable consent requirements. They should not be activated before required consent.</p>
           </section>
 
           <section className="mb-8">
