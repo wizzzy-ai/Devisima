@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
+import { removePrivateAsset } from "@/lib/products/private-storage";
 import { getProductDraftError, productDraftSchema } from "@/lib/products/validation";
 
 type Context = { params: Promise<{ id: string }> };
@@ -65,7 +66,77 @@ export async function DELETE(_request: Request, { params }: Context) {
   const access = await getSellerApiUser();
   if (!access.user) return access.response;
   const { id } = await params;
-  const updated = await db.product.updateMany({ where: { id, sellerId: access.user.id, status: { not: "ARCHIVED" } }, data: { status: "ARCHIVED", publishedAt: null } });
-  if (!updated.count) return NextResponse.json({ message: "Product not found or already archived." }, { status: 404 });
-  return NextResponse.json({ message: "Product archived." });
+
+  let result;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const product = await tx.product.findFirst({
+        where: { id, sellerId: access.user.id },
+        select: {
+          totalSales: true,
+          assets: { select: { storageKey: true } },
+          _count: { select: { orderItems: true, purchases: true, downloads: true, sellerTransactions: true, reviews: true } },
+        },
+      });
+      if (!product) return { kind: "NOT_FOUND" as const };
+      if (
+        product.totalSales !== 0
+        || product._count.orderItems > 0
+        || product._count.purchases > 0
+        || product._count.downloads > 0
+        || product._count.sellerTransactions > 0
+        || product._count.reviews > 0
+      ) {
+        return { kind: "HAS_HISTORY" as const };
+      }
+
+      const deleted = await tx.product.deleteMany({
+        where: {
+          id,
+          sellerId: access.user.id,
+          totalSales: 0,
+          orderItems: { none: {} },
+          purchases: { none: {} },
+          downloads: { none: {} },
+          sellerTransactions: { none: {} },
+          reviews: { none: {} },
+        },
+      });
+      if (deleted.count !== 1) return { kind: "CONFLICT" as const };
+
+      return {
+        kind: "DELETED" as const,
+        storageKeys: product.assets.flatMap((asset) => asset.storageKey ? [asset.storageKey] : []),
+      };
+    });
+  } catch (error) {
+    console.error("Seller product deletion failed", error);
+    return NextResponse.json({ message: "We could not delete this product. Please try again." }, { status: 500 });
+  }
+
+  if (result.kind === "NOT_FOUND") return NextResponse.json({ message: "Product not found." }, { status: 404 });
+  if (result.kind === "HAS_HISTORY") {
+    return NextResponse.json({ message: "Products with sales or buyer history cannot be permanently deleted. Archive this product instead." }, { status: 409 });
+  }
+  if (result.kind === "CONFLICT") {
+    return NextResponse.json({ message: "This product changed or received an order. Refresh and try again." }, { status: 409 });
+  }
+
+  let cleanupFailed = false;
+  for (const storageKey of result.storageKeys) {
+    try {
+      await removePrivateAsset(storageKey);
+    } catch (error) {
+      console.error("Failed to remove private file after product deletion", { productId: id, error });
+      cleanupFailed = true;
+    }
+  }
+  if (cleanupFailed) {
+    return NextResponse.json({
+      message: "The product was deleted, but some stored files could not be removed. Please contact support.",
+      deleted: true,
+    }, { status: 500 });
+  }
+
+  return NextResponse.json({ message: "Product permanently deleted." });
 }
