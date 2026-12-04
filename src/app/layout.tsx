@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { AuthSessionProvider } from "@/components/auth/SessionProvider";
 import { DevisimaAssistant } from "@/components/assistant/DevisimaAssistant";
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /></AuthSessionProvider></body>
+      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /></AuthSessionProvider><Analytics /></body>
     </html>
   );
 }
