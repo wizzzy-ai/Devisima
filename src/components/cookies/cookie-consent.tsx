@@ -67,6 +67,10 @@ export function hasAnalyticsConsent() {
   return Boolean(readStoredConsent()?.analytics);
 }
 
+export function hasMarketingConsent() {
+  return Boolean(readStoredConsent()?.marketing);
+}
+
 const hasNoStoredConsent = () => readStoredConsent() === null;
 const getServerConsentSnapshot = () => false;
 
