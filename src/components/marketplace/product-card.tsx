@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import { Star, ArrowUpRight, Sparkles } from "lucide-react";
 import { ProductCardPulseHeart } from "./ProductCardPulseHeart";
 import { WishlistButton } from "@/components/products/WishlistButton";
@@ -36,6 +37,7 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, isWishlisted }: ProductCardProps) {
+  const [failedCoverImage, setFailedCoverImage] = useState<string | null>(null);
   const discount =
     product.compareAtPrice && product.compareAtPrice > product.price
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
@@ -53,7 +55,8 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
     : `devisima.com/products/${product.slug}`;
 
   const isSompay = product.title.toUpperCase() === "SOMPAY" || product.slug === "sompay";
-  const fallbackPreview = isSompay ? "/products/sompay-preview.svg" : product.images[0];
+  const fallbackPreview = isSompay ? "/products/sompay-preview.svg" : undefined;
+  const coverImage = product.images[0];
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[16px] border border-[#eaedea] bg-[#FFFFFF] shadow-[0_4px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(0,0,0,0.1)]">
@@ -84,7 +87,17 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
           className="group absolute inset-0 block"
           aria-label={`View ${product.title}`}
         >
-          {product.demoUrl ? (
+          {coverImage && coverImage !== failedCoverImage ? (
+            <Image
+              src={coverImage}
+              alt={`${product.title} cover`}
+              fill
+              unoptimized={!coverImage.startsWith("/api/products/assets/")}
+              sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+              className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+              onError={() => setFailedCoverImage(coverImage)}
+            />
+          ) : product.demoUrl ? (
             <WebsitePreview
               siteUrl={product.demoUrl}
               title={product.title}
