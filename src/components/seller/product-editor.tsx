@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
 import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
@@ -20,6 +20,15 @@ type Values = {
   videoUrl: string; documentationUrl: string; version: string; changelog: string; supportPeriod: string; supportInformation: string;
 };
 
+function isPreviewableUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function ProductEditor({ categories, product }: { categories: Category[]; product?: EditableProduct }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -28,6 +37,8 @@ export function ProductEditor({ categories, product }: { categories: Category[];
   const [pendingReview, setPendingReview] = useState(product?.status === "PENDING_REVIEW");
   const [id, setId] = useState(product?.id || "");
   const [assets, setAssets] = useState<AssetItem[]>(product?.assets || []);
+  const [previewDemoUrl, setPreviewDemoUrl] = useState(product?.demoUrl || "");
+  const previewUpdateTimeout = useRef<number | null>(null);
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Values>({
     title: product?.title || "", shortDescription: product?.shortDescription || "", description: product?.description || "",
@@ -38,7 +49,29 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     videoUrl: product?.videoUrl || "", documentationUrl: product?.documentationUrl || "", version: product?.version || "1.0.0",
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
   });
+  useEffect(() => () => {
+    if (previewUpdateTimeout.current !== null) window.clearTimeout(previewUpdateTimeout.current);
+  }, []);
   const set = (key: keyof Values, value: string) => setValues((old) => ({ ...old, [key]: key === "price" ? Number(value) || 0 : value }));
+  const updatePreviewUrl = (value: string, immediate = false) => {
+    const nextUrl = value.trim();
+    if (previewUpdateTimeout.current !== null) {
+      window.clearTimeout(previewUpdateTimeout.current);
+      previewUpdateTimeout.current = null;
+    }
+    if (!isPreviewableUrl(nextUrl)) {
+      setPreviewDemoUrl("");
+      return;
+    }
+    if (immediate) {
+      setPreviewDemoUrl(nextUrl);
+      return;
+    }
+    previewUpdateTimeout.current = window.setTimeout(() => {
+      setPreviewDemoUrl(nextUrl);
+      previewUpdateTimeout.current = null;
+    }, 700);
+  };
   const inputClass = "mt-2 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
   const label = (title: string, key: keyof Values, type = "text", placeholder = "", hint?: string) => (
     <label className="block text-sm font-semibold text-foreground">
@@ -461,7 +494,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
             <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
                 Cover image and screenshots
-                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">PNG, JPEG, WebP, or GIF · Up to 10 MB each. A live website preview can be used instead of a cover.</span>
+                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">PNG, JPEG, WebP, or GIF · Up to 10 MB each. Upload a cover image so buyers can recognize your website if its live preview does not load.</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
@@ -472,24 +505,39 @@ export function ProductEditor({ categories, product }: { categories: Category[];
               </label>
             </div>
             <div className="grid gap-5 md:grid-cols-2">
-              {label("Demo or live website URL", "demoUrl", "url", "https://your-product.com", "We’ll show a preview of this site on your listing.")}
+              <label className="block text-sm font-semibold text-foreground">
+                Demo or live website URL
+                <input
+                  className={inputClass}
+                  type="url"
+                  value={values.demoUrl}
+                  placeholder="https://your-product.com"
+                  onChange={(event) => {
+                    set("demoUrl", event.target.value);
+                    updatePreviewUrl(event.target.value);
+                  }}
+                  onBlur={(event) => updatePreviewUrl(event.currentTarget.value, true)}
+                />
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Preview updates when you finish entering the URL. If it is blank or blocked, upload a cover image above so buyers can still identify your website.</span>
+              </label>
               {label("Optional video URL", "videoUrl", "url", "https://")}
             </div>
-            {values.demoUrl && /^https?:\/\//i.test(values.demoUrl) && (
+            {isPreviewableUrl(previewDemoUrl) && (
               <div className="overflow-hidden rounded-2xl border border-border bg-muted">
                 <div className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">Live website preview</p>
-                    <p className="max-w-[16rem] truncate text-xs text-muted-foreground">{values.demoUrl}</p>
+                    <p className="max-w-[16rem] truncate text-xs text-muted-foreground">{previewDemoUrl}</p>
                   </div>
-                  <a href={values.demoUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-primary underline">Open website</a>
+                  <a href={previewDemoUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-primary underline">Open website</a>
                 </div>
                 <WebsitePreview
-                  key={values.demoUrl}
-                  siteUrl={values.demoUrl}
+                  key={previewDemoUrl}
+                  siteUrl={previewDemoUrl}
                   title={values.title || "Product"}
                   fallbackSrc={assets.find((asset) => asset.kind === "IMAGE" && asset.isCover) ? `/api/products/assets/${assets.find((asset) => asset.kind === "IMAGE" && asset.isCover)!.id}` : undefined}
                   className="h-72 w-full bg-card object-cover sm:h-96"
+                  preferLive
                 />
               </div>
             )}
