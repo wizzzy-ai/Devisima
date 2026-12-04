@@ -8,7 +8,7 @@ import { SignInPromptDialog } from "@/components/auth/SignInPromptDialog";
 import Link from "next/link";
 import { BadgeCheck, Download } from "lucide-react";
 
-export function ProductPurchaseActions({ productId, ownedPurchaseId }: { productId: string; ownedPurchaseId?: string }) {
+export function ProductPurchaseActions({ productId, ownedPurchaseId, isSellerOwner = false }: { productId: string; ownedPurchaseId?: string; isSellerOwner?: boolean }) {
   const { status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -17,6 +17,7 @@ export function ProductPurchaseActions({ productId, ownedPurchaseId }: { product
   const [adding, setAdding] = useState(false);
 
   if (ownedPurchaseId) return <div className="grid gap-3"><p className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-[#0F4C5C]"><BadgeCheck className="h-4 w-4" />Purchased</p><Link href={`/purchases/${ownedPurchaseId}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"><Download className="h-4 w-4" />View purchase &amp; download</Link></div>;
+  if (isSellerOwner) return <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-center text-sm font-semibold text-amber-900">You cannot buy your own product.</p>;
 
   async function addToCart(goToCheckout = false) {
     setNotice("");

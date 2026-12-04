@@ -124,7 +124,7 @@ export default function PrivacyPage() {
               We may share relevant information with:
             </p>
             <ul className="list-disc pl-6 text-muted-foreground space-y-2">
-              <li>Payment providers such as Paystack to process transactions.</li>
+              <li>TwelveAI for buyer checkouts and Paystack where enabled for seller payouts.</li>
               <li>Hosting, database, file-storage, and email providers.</li>
               <li>Security, analytics, and error-monitoring providers where used.</li>
               <li>Sellers when necessary to fulfil purchases or provide product support.</li>

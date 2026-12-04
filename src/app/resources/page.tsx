@@ -40,7 +40,7 @@ export default function ResourcesPage() {
             <h2 className="text-2xl font-semibold text-foreground">Buying a product</h2>
             <ol className="mt-4 list-decimal space-y-3 pl-5 leading-7 text-muted-foreground">
               <li>Sign in, add products to your cart, and review the items and total.</li>
-              <li>Complete checkout through Paystack. The amount and currency are shown before you confirm payment.</li>
+              <li>Complete checkout through TwelveAI. The amount and currency are shown before you confirm payment.</li>
               <li>Devisima verifies the payment with the payment provider. A browser redirect or success message alone does not unlock a purchase.</li>
               <li>After verification, open <Link href="/purchases" className="font-semibold text-primary underline-offset-4 hover:underline">Purchases</Link> to view your order and product access.</li>
             </ol>
@@ -80,7 +80,7 @@ export default function ResourcesPage() {
               For duplicate or unauthorized charges, a missing purchase, or a product delivery problem, contact <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">support</Link> with your order reference. We investigate these reports in accordance with applicable law and payment-provider procedures.
             </p>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              If Paystack confirms a charge but Devisima has not confirmed the purchase, <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">contact support</Link> with the payment reference before trying to pay again.
+              If your payment provider confirms a charge but Devisima has not confirmed the purchase, <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">contact support</Link> with the payment reference before trying to pay again.
             </p>
           </section>
 
@@ -89,7 +89,7 @@ export default function ResourcesPage() {
             <ul className="mt-4 list-disc space-y-3 pl-5 leading-7 text-muted-foreground">
               <li>For a pending payment, open the payment status page and select <strong>Check payment again</strong>.</li>
               <li>If payment failed, no purchase access is granted; you can return to checkout and try again.</li>
-              <li>If your account was charged but the order is missing or still pending, email support with the order or Paystack reference and the approximate payment time.</li>
+              <li>If your account was charged but the order is missing or still pending, email support with the order or payment reference and the approximate payment time.</li>
             </ul>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/contact" className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">

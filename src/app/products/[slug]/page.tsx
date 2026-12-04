@@ -129,7 +129,7 @@ export default async function ProductDetailsPage({ params }: PageProps) {
               </div>
 
               <div className="mt-6 space-y-3">
-                <ProductPurchaseActions productId={product.id} ownedPurchaseId={ownedPurchase?.id} />
+                <ProductPurchaseActions productId={product.id} ownedPurchaseId={ownedPurchase?.id} isSellerOwner={user?.id === product.seller.id} />
               </div>
               <div className="mt-4 flex flex-col items-center gap-2">
                 <WishlistButton productId={product.id} initialWishlisted={isWishlisted} slug={product.slug} />

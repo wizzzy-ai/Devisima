@@ -4,7 +4,6 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { MARKETPLACE_CURRENCY, MARKETPLACE_CURRENCY_MINOR_UNITS } from "@/lib/marketplace/config";
-import { initializePaystackTransaction } from "@/lib/payments/paystack";
 import { initializeTwelveAIPayment, isTwelveAIConfigured } from "@/lib/payments/twelveai";
 import { releaseCouponUsage, reserveCouponUsage, validateCouponForCart } from "@/lib/coupons";
 import { createNotification, sendNotificationEmail } from "@/lib/notifications";
@@ -34,16 +33,18 @@ export async function POST(request: Request) {
   const parsed = checkoutInitializationSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: "Refresh your checkout and try again." }, { status: 400 });
   const { idempotencyKey, paymentProvider, expectedItems, couponCode } = parsed.data;
+  if (paymentProvider !== "TWELVEAI") {
+    return NextResponse.json({ message: "Only TwelveAI checkout is currently supported." }, { status: 400 });
+  }
   if (paymentProvider === "TWELVEAI" && !isTwelveAIConfigured()) {
     return NextResponse.json({ message: "TwelveAI checkout is not enabled for this environment." }, { status: 503 });
   }
   const checkoutIdempotencyKey = `${paymentProvider}:${idempotencyKey}`;
-  const previous = await priorAttempt(user.id, checkoutIdempotencyKey)
-    ?? (paymentProvider === "PAYSTACK" ? await priorAttempt(user.id, idempotencyKey) : null);
+  const previous = await priorAttempt(user.id, checkoutIdempotencyKey);
   if (previous) return existingAttemptResponse(previous);
 
   const orderReference = `DV-${randomUUID()}`;
-  const paymentReference = `${paymentProvider === "TWELVEAI" ? "TW" : "PS"}-${randomUUID()}`;
+  const paymentReference = `TW-${randomUUID()}`;
 
   const riskFlags = await detectPaymentRisk(user.id, user.email, orderReference);
   const highSeverityFlags = riskFlags.filter((flag) => flag.severity === "high");
@@ -86,6 +87,9 @@ export async function POST(request: Request) {
       });
       const cartItems = cart?.items ?? [];
       if (!cartItems.length) return { error: "Your cart is empty. Add a product before checkout.", code: "EMPTY_CART" } as const;
+      if (cartItems.some(({ product }) => product.sellerId === user.id)) {
+        return { error: "You cannot purchase your own product. Remove it from your cart to continue.", code: "SELLER_OWN_PRODUCT" } as const;
+      }
       const unavailable = cartItems.some(({ product }) => product.status !== "PUBLISHED" || product.adminRestrictedAt !== null || product.seller.status !== "ACTIVE" || product.seller.role !== "SELLER" || product.seller.sellerSuspendedAt !== null);
       if (unavailable) return { error: "A product in your cart is no longer available. Remove it before checkout.", code: "UNAVAILABLE_PRODUCT" } as const;
 
@@ -158,18 +162,12 @@ export async function POST(request: Request) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const concurrent = await priorAttempt(user.id, checkoutIdempotencyKey);
       if (concurrent) return existingAttemptResponse(concurrent);
-      if (paymentProvider === "PAYSTACK") {
-        const legacyConcurrent = await priorAttempt(user.id, idempotencyKey);
-        if (legacyConcurrent) return existingAttemptResponse(legacyConcurrent);
-      }
     }
     return NextResponse.json({ message: "We could not prepare your order. Please refresh and try again." }, { status: 500 });
   }
 
   try {
-    const initialized = paymentProvider === "TWELVEAI"
-      ? await initializeTwelveAIPayment({ email: user.email, amountMinor, reference: paymentReference, orderId: order.id, orderReference: order.reference })
-      : await initializePaystackTransaction({ email: user.email, amountMinor, currency: MARKETPLACE_CURRENCY, reference: paymentReference, orderId: order.id, orderReference: order.reference });
+    const initialized = await initializeTwelveAIPayment({ email: user.email, amountMinor, reference: paymentReference, orderId: order.id, orderReference: order.reference });
     await db.$transaction([
       db.payment.update({ where: { providerReference: paymentReference }, data: { authorizationUrl: initialized.authorizationUrl } }),
       db.order.update({ where: { id: order.id }, data: { status: "PAYMENT_PROCESSING" } }),
@@ -189,7 +187,7 @@ export async function POST(request: Request) {
           userId: user.id,
           type: "PAYMENT_FAILED",
           title: "Payment could not be started",
-          message: `We could not start the ${paymentProvider === "TWELVEAI" ? "TwelveAI" : "Paystack"} payment. Your cart is unchanged; try checkout again.`,
+          message: "We could not start the TwelveAI payment. Your cart is unchanged; try checkout again.",
           link: "/cart",
         });
       } catch (notificationError) {
@@ -199,10 +197,10 @@ export async function POST(request: Request) {
         userId: user.id,
         type: "PAYMENT_FAILED",
         title: "Payment could not be started",
-        message: `We could not start the ${paymentProvider === "TWELVEAI" ? "TwelveAI" : "Paystack"} payment. Your cart is unchanged; try checkout again.`,
+        message: "We could not start the TwelveAI payment. Your cart is unchanged; try checkout again.",
         link: "/cart",
       });
     }
-    return NextResponse.json({ message: `We could not start the ${paymentProvider === "TWELVEAI" ? "TwelveAI" : "Paystack"} payment. Your cart is unchanged; please try again.` }, { status: 502 });
+    return NextResponse.json({ message: "We could not start the TwelveAI payment. Your cart is unchanged; please try again." }, { status: 502 });
   }
 }

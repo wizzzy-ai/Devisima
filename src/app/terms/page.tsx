@@ -136,7 +136,7 @@ export default function TermsPage() {
               Prices and applicable charges will be displayed before a purchase is completed.
             </p>
             <p className="text-muted-foreground">
-              Payments may be processed by third-party payment providers, including Paystack where enabled. Payment processing is subject to the provider&apos;s applicable terms and security procedures.
+              Buyer checkouts are processed by TwelveAI. Seller payouts may be processed by Paystack where enabled. Payment processing is subject to the provider&apos;s applicable terms and security procedures.
             </p>
             <p className="text-muted-foreground">
               A payment is not considered successful merely because a browser displays a success message. Devisima may verify payment status with the payment provider before confirming an order or enabling downloads.

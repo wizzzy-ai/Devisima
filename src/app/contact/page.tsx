@@ -31,7 +31,7 @@ export default function ContactPage() {
         <section className="mt-8 rounded-2xl border border-border bg-card p-6 sm:p-8">
           <h2 className="text-xl font-semibold text-foreground">Email Devisima Support</h2>
           <p className="mt-3 leading-7 text-muted-foreground">
-            Include the email address on your account, the order or Paystack reference when relevant, and what happened. For a payment that appears charged but is not confirmed, include the approximate time of payment and do not pay again until the first attempt has been checked.
+            Include the email address on your account, the order or payment reference when relevant, and what happened. For a payment that appears charged but is not confirmed, include the approximate time of payment and do not pay again until the first attempt has been checked.
           </p>
           <a
             href="mailto:support@devisima.app?subject=Devisima%20support%20request"

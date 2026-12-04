@@ -44,12 +44,14 @@ export async function getCartSnapshot(userId: string) {
 
   const items = (cart?.items ?? []).map((item) => {
     const product = item.product;
-    const available = product.status === "PUBLISHED" && !product.adminRestrictedAt && product.seller.status === "ACTIVE" && product.seller.role === "SELLER" && !product.seller.sellerSuspendedAt;
+    const ownProduct = product.sellerId === userId;
+    const available = !ownProduct && product.status === "PUBLISHED" && !product.adminRestrictedAt && product.seller.status === "ACTIVE" && product.seller.role === "SELLER" && !product.seller.sellerSuspendedAt;
     return {
       id: item.id,
       productId: item.productId,
       createdAt: item.createdAt.toISOString(),
       available,
+      ownProduct,
       product: {
         id: product.id,
         title: product.title,

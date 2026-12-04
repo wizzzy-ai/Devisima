@@ -11,6 +11,7 @@ type CartItem = {
   productId: string;
   createdAt: string;
   available: boolean;
+  ownProduct: boolean;
   product: {
     id: string;
     title: string;
@@ -138,7 +139,7 @@ export function CartView({ initialCart }: { initialCart: CartState }) {
             </Link>
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground">{label(item.product.productType)}</span>{!item.available && <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800">Unavailable</span>}</div><Link href={`/products/${item.product.slug}`} className="mt-2 block break-words text-lg font-bold leading-snug text-foreground hover:text-primary">{item.product.title}</Link><p className="mt-1 text-sm text-muted-foreground">By <Link href={`/sellers/${item.product.seller.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{item.product.seller.name}</Link></p><p className="mt-1 text-xs text-muted-foreground">{label(item.product.licenseType)} license</p></div>
+                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground">{label(item.product.productType)}</span>{!item.available && <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800">{item.ownProduct ? "Your product" : "Unavailable"}</span>}</div><Link href={`/products/${item.product.slug}`} className="mt-2 block break-words text-lg font-bold leading-snug text-foreground hover:text-primary">{item.product.title}</Link><p className="mt-1 text-sm text-muted-foreground">By <Link href={`/sellers/${item.product.seller.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{item.product.seller.name}</Link></p><p className="mt-1 text-xs text-muted-foreground">{label(item.product.licenseType)} license</p>{item.ownProduct && <p className="mt-2 text-xs font-semibold text-amber-800">You cannot buy your own product. Remove it before checkout.</p>}</div>
                 <p className="shrink-0 text-lg font-bold tracking-tight text-foreground">{money(item.product.price)}</p>
               </div>
               <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">

@@ -30,9 +30,12 @@ export async function POST(request: Request) {
       adminRestrictedAt: null,
       seller: { status: "ACTIVE", role: "SELLER", sellerSuspendedAt: null },
     },
-    select: { id: true },
+    select: { id: true, sellerId: true },
   });
   if (!product) return NextResponse.json({ message: "This product is unavailable and cannot be added." }, { status: 409 });
+  if (product.sellerId === access.user.id) {
+    return NextResponse.json({ message: "You cannot add your own product to your cart." }, { status: 403 });
+  }
 
   try {
     const result = await db.$transaction(async (tx) => {
