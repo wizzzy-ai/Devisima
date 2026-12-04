@@ -22,7 +22,7 @@ To test email verification locally, register with a valid email address and chec
 
 ## Roles and seller applications
 
-New accounts always receive the `USER` role. Users can apply at `/seller/apply`; applications are reviewed by an administrator at `/admin/seller-applications`. An approval atomically changes the application to `APPROVED` and the applicant role to `SELLER`. Rejected users can submit a new application. Server pages and API routes check current database roles; navigation visibility is only a convenience.
+New accounts always receive the `USER` role. Users can apply at `/seller/apply`; unfinished applications can be saved privately as drafts and resumed, submitted, or deleted later. Drafts are not shown to administrators. Submitted applications are reviewed at `/admin/seller-applications`. An approval atomically changes the application to `APPROVED` and the applicant role to `SELLER`. Rejected users can submit a new application. Server pages and API routes check current database roles; navigation visibility is only a convenience. Apply the seller-application draft migration with `npm run db:deploy` before using drafts in production.
 
 The first administrator must be assigned through the trusted local CLI, not public registration. Run it only from a trusted machine with access to the database, and ensure the target account has verified its email:
 

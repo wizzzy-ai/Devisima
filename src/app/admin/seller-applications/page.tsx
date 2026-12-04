@@ -3,6 +3,7 @@ import { SellerApplicationReview } from "@/components/admin/SellerApplicationRev
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, ExternalLink, Inbox, Link2, Store, UserRound } from "lucide-react";
+import type { SellerApplicationStatus } from "@prisma/client";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 export default async function AdminSellerApplicationsPage() {
   const user = await requireAdmin();
   const applications = await db.sellerApplication.findMany({
+    where: { status: { not: "DRAFT" } },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     take: 100,
     select: {
@@ -57,7 +59,8 @@ export default async function AdminSellerApplicationsPage() {
       },
     },
   });
-  const pendingCount = applications.filter((application) => application.status === "PENDING").length;
+  const submittedApplications = applications.filter((application) => application.status !== "DRAFT");
+  const pendingCount = submittedApplications.filter((application) => application.status === "PENDING").length;
 
   return (
     <AdminShell user={user}>
@@ -71,12 +74,12 @@ export default async function AdminSellerApplicationsPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Summary value={applications.length} label="Applications loaded" icon={Store} />
+            <Summary value={submittedApplications.length} label="Applications loaded" icon={Store} />
             <Summary value={pendingCount} label="Awaiting review" icon={CheckCircle2} />
           </div>
         </header>
 
-        {applications.length === 0 ? (
+        {submittedApplications.length === 0 ? (
           <section className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
               <Inbox className="h-6 w-6 text-muted-foreground" />
@@ -86,20 +89,20 @@ export default async function AdminSellerApplicationsPage() {
           </section>
         ) : (
           <div className="space-y-5">
-            {applications.map((application, index) => (
+            {submittedApplications.map((application, index) => (
               <article
                 key={application.id}
                 id={`seller-application-${application.id}`}
                 tabIndex={-1}
                 className="scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
               >
-                {applications.length > 1 && (
+                {submittedApplications.length > 1 && (
                   <nav
-                    aria-label={`Application ${index + 1} of ${applications.length} navigation`}
+                    aria-label={`Application ${index + 1} of ${submittedApplications.length} navigation`}
                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/20 px-5 py-3 sm:px-6"
                   >
                     <p className="text-xs font-semibold text-muted-foreground">
-                      Application {index + 1} of {applications.length}
+                      Application {index + 1} of {submittedApplications.length}
                     </p>
                     <div className="flex items-center gap-2">
                       {index > 0 && (
@@ -112,7 +115,7 @@ export default async function AdminSellerApplicationsPage() {
                           Previous
                         </a>
                       )}
-                      {index < applications.length - 1 && (
+                      {index < submittedApplications.length - 1 && (
                         <a
                           href={`#seller-application-${applications[index + 1].id}`}
                           aria-label={`Next application: ${applications[index + 1].storeName}`}
@@ -284,8 +287,9 @@ function Summary({ value, label, icon: Icon }: { value: number; label: string; i
   );
 }
 
-function Status({ status }: { status: "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" }) {
+function Status({ status }: { status: SellerApplicationStatus }) {
   const appearance = {
+    DRAFT: "bg-muted text-muted-foreground",
     PENDING: "bg-amber-500/10 text-amber-700",
     APPROVED: "bg-primary/10 text-primary",
     CHANGES_REQUESTED: "bg-amber-500/10 text-amber-700",

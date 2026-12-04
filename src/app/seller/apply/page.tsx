@@ -7,7 +7,7 @@ import { SellerApplicationForm } from "@/components/seller/SellerApplicationForm
 import { RejectedSellerApplication } from "@/components/seller/RejectedSellerApplication";
 import { Sparkles, ArrowUpRight, Clock, CheckCircle, CircleCheck, ClipboardCheck, Bell } from "lucide-react";
 
-export default async function SellerApplyPage({ searchParams }: { searchParams: Promise<{ submitted?: string }> }) {
+export default async function SellerApplyPage({ searchParams }: { searchParams: Promise<{ submitted?: string; draftDeleted?: string }> }) {
   const user = await requireAuth("/seller/apply");
   if (user.role === "SELLER") redirect("/seller/dashboard");
   if (user.role === "ADMIN") redirect("/admin");
@@ -187,6 +187,7 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
   }
 
   const params = await searchParams;
+  const draftApplication = application?.status === "DRAFT" ? application : null;
   return (
     <DashboardShell user={user}>
       <section className="relative isolate mb-8 overflow-hidden rounded-[2rem] bg-primary px-6 py-8 text-primary-foreground sm:px-10 sm:py-10">
@@ -214,7 +215,29 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
           </div>
         )}
 
-        <SellerApplicationForm />
+        {params.draftDeleted === "1" && (
+          <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <CheckCircle className="h-5 w-5 text-emerald-600" />
+            <div>
+              <p className="text-sm font-semibold text-emerald-900">Draft deleted</p>
+              <p className="text-xs text-emerald-700">Your unfinished application was deleted and was not sent for review.</p>
+            </div>
+          </div>
+        )}
+
+        <SellerApplicationForm
+          key={draftApplication?.id ?? "new"}
+          initialApplication={draftApplication ? {
+            id: draftApplication.id,
+            storeName: draftApplication.storeName,
+            description: draftApplication.description,
+            productTypes: draftApplication.productTypes,
+            technologies: draftApplication.technologies,
+            portfolioUrl: draftApplication.portfolioUrl,
+            githubUrl: draftApplication.githubUrl,
+            whyJoin: draftApplication.whyJoin,
+          } : undefined}
+        />
       </div>
     </DashboardShell>
   );

@@ -82,17 +82,22 @@ export function MarketplaceHeader() {
       <div className="pointer-events-none absolute right-16 top-20 -z-10 h-44 w-44 rounded-full border border-border/30 sm:right-[20%] sm:top-24 sm:h-52 sm:w-52" />
       <div className="container mx-auto max-w-7xl">
         <div className="max-w-3xl">
-          <button
-            type="button"
-            onClick={() => {
-              if (window.history.length > 1) router.back();
-              else router.push("/");
-            }}
-            className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-xl border border-primary-foreground/20 bg-primary-foreground/5 px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Back
-          </button>
+          <div className="mb-8">
+            <button
+              type="button"
+              aria-label="Go back to the previous page"
+              onClick={() => {
+                if (window.history.length > 1) router.back();
+                else router.push("/");
+              }}
+              className="group inline-flex min-h-11 items-center gap-3 rounded-full border border-primary-foreground/15 bg-primary-foreground/[0.06] pr-4 text-sm font-medium text-primary-foreground/85 shadow-sm backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-foreground/10 text-accent transition-colors group-hover:bg-accent group-hover:text-accent-foreground">
+                <ArrowLeft aria-hidden="true" className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+              </span>
+              Back
+            </button>
+          </div>
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary-foreground/15 bg-primary-foreground/5 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
             <Sparkles className="h-3.5 w-3.5" /> The independent digital goods market
           </div>

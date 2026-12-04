@@ -14,7 +14,13 @@ export const metadata: Metadata = {
 };
 
 const pageSize = 20;
-const applicationStatuses = ["ALL", ...Object.values(SellerApplicationStatus)] as const;
+const applicationStatuses = [
+  "ALL",
+  SellerApplicationStatus.PENDING,
+  SellerApplicationStatus.APPROVED,
+  SellerApplicationStatus.CHANGES_REQUESTED,
+  SellerApplicationStatus.REJECTED,
+] as const;
 type SearchParams = Record<string, string | string[] | undefined>;
 
 export default async function AdminSellersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -45,7 +51,7 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
       ? { OR: [{ status: UserStatus.SUSPENDED }, { sellerSuspendedAt: { not: null } }] }
       : {};
   const where: Prisma.SellerApplicationWhereInput = {
-    ...(applicationStatus !== "ALL" ? { status: applicationStatus } : {}),
+    status: applicationStatus === "ALL" ? { not: SellerApplicationStatus.DRAFT } : applicationStatus,
     ...(from || to ? { createdAt } : {}),
     ...(Object.keys(userFilter).length ? { user: userFilter } : {}),
     ...(search ? {

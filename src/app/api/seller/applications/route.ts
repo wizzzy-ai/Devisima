@@ -3,7 +3,11 @@ import { SellerApplicationHistoryAction } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { sellerApplicationSubmissionSchema } from "@/lib/validation/auth";
+import {
+  sellerApplicationDraftDeleteSchema,
+  sellerApplicationDraftSchema,
+  sellerApplicationSubmissionSchema,
+} from "@/lib/validation/auth";
 import { createNotification, sendNotificationEmail } from "@/lib/notifications";
 import { notifyAdmins } from "@/lib/payouts/notifications";
 
@@ -47,7 +51,7 @@ export async function POST(request: Request) {
       const existing = await tx.sellerApplication.findFirst({
         where: applicationId ? { id: applicationId, userId: user.id } : { userId: user.id },
         orderBy: { createdAt: "desc" },
-        select: { id: true, status: true, version: true },
+        select: { id: true, status: true, version: true, createdAt: true },
       });
 
       if (applicationId) {
@@ -92,6 +96,35 @@ export async function POST(request: Request) {
           href: "/admin/seller-applications",
         });
         return { kind: "RESUBMITTED" as const, id: existing.id, storeName: applicationData.storeName, message };
+      }
+
+      if (existing?.status === "DRAFT") {
+        const updated = await tx.sellerApplication.updateMany({
+          where: { id: existing.id, userId: user.id, status: "DRAFT" },
+          data: { ...applicationData, status: "PENDING" },
+        });
+        if (updated.count !== 1) return { kind: "CONFLICT" as const };
+
+        await tx.sellerApplicationHistory.create({
+          data: {
+            applicationId: existing.id,
+            action: SellerApplicationHistoryAction.SUBMITTED,
+            version: existing.version,
+            snapshot: applicationData,
+          },
+        });
+        await notifyAdmins(tx, {
+          type: "SELLER_APPLICATION_SUBMITTED",
+          title: "Seller application submitted",
+          body: "A new seller application is ready for review.",
+          href: "/admin/seller-applications",
+        });
+        return {
+          kind: "CREATED" as const,
+          id: existing.id,
+          storeName: applicationData.storeName,
+          createdAt: existing.createdAt,
+        };
       }
 
       if (existing) {
@@ -149,5 +182,84 @@ export async function POST(request: Request) {
     }
     console.error("Seller application submission failed", error);
     return NextResponse.json({ message: "We could not submit your application right now. Please try again." }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ message: "Sign in to save a seller application draft." }, { status: 401 });
+  if (user.role !== "USER") {
+    return NextResponse.json({ message: "Your account cannot save a seller application draft." }, { status: 409 });
+  }
+
+  const parsed = sellerApplicationDraftSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Check your draft details." }, { status: 400 });
+  }
+
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const existing = await tx.sellerApplication.findFirst({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true },
+      });
+
+      if (existing && existing.status !== "DRAFT") return { kind: "NOT_DRAFTABLE" as const };
+
+      if (existing) {
+        const updated = await tx.sellerApplication.updateMany({
+          where: { id: existing.id, userId: user.id, status: "DRAFT" },
+          data: parsed.data,
+        });
+        return updated.count === 1
+          ? { kind: "SAVED" as const, id: existing.id }
+          : { kind: "CONFLICT" as const };
+      }
+
+      const created = await tx.sellerApplication.create({
+        data: { userId: user.id, status: "DRAFT", ...parsed.data },
+        select: { id: true },
+      });
+      return { kind: "SAVED" as const, id: created.id };
+    });
+
+    if (result.kind === "NOT_DRAFTABLE") {
+      return NextResponse.json({ message: "You already have an application that cannot be saved as a draft." }, { status: 409 });
+    }
+    if (result.kind === "CONFLICT") {
+      return NextResponse.json({ message: "This draft has changed. Refresh and try again." }, { status: 409 });
+    }
+
+    return NextResponse.json({ message: "Draft saved.", application: { id: result.id, status: "DRAFT" } });
+  } catch (error) {
+    console.error("Seller application draft save failed", error);
+    return NextResponse.json({ message: "We could not save your draft right now. Please try again." }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ message: "Sign in to delete a seller application draft." }, { status: 401 });
+  if (user.role !== "USER") {
+    return NextResponse.json({ message: "Your account cannot delete a seller application draft." }, { status: 409 });
+  }
+
+  const parsed = sellerApplicationDraftDeleteSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ message: "The seller application draft could not be found." }, { status: 400 });
+  }
+
+  try {
+    const deleted = await db.sellerApplication.deleteMany({
+      where: { id: parsed.data.applicationId, userId: user.id, status: "DRAFT" },
+    });
+    if (deleted.count !== 1) {
+      return NextResponse.json({ message: "The seller application draft could not be found." }, { status: 404 });
+    }
+    return NextResponse.json({ message: "Draft deleted." });
+  } catch (error) {
+    console.error("Seller application draft delete failed", error);
+    return NextResponse.json({ message: "We could not delete your draft right now. Please try again." }, { status: 500 });
   }
 }

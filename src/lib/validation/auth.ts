@@ -18,6 +18,18 @@ export const sellerApplicationSchema = z.object({
   githubUrl: z.union([z.literal(""), z.string().url("Enter a valid GitHub URL.").max(2048).refine((value) => /^https?:\/\//i.test(value), "Use an HTTPS or HTTP URL.")]).transform((value) => value || null),
   whyJoin: z.union([z.string().trim().max(1500), z.null()]).optional().transform((value) => value || null),
 });
+export const sellerApplicationDraftSchema = z.object({
+  storeName: z.string().trim().max(80),
+  description: z.string().trim().max(2000),
+  productTypes: z.array(z.string().trim().min(1)).max(10),
+  technologies: z.array(z.string().trim().min(1)).max(20),
+  portfolioUrl: z.string().trim().max(2048).transform((value) => value || null),
+  githubUrl: z.string().trim().max(2048).transform((value) => value || null),
+  whyJoin: z.string().trim().max(1500).optional().transform((value) => value || null),
+});
+export const sellerApplicationDraftDeleteSchema = z.object({
+  applicationId: z.string().cuid(),
+});
 export const sellerApplicationSubmissionSchema = sellerApplicationSchema.extend({
   applicationId: z.string().cuid().optional(),
   confirmResubmission: z.boolean().optional(),

@@ -15,6 +15,7 @@ enum Role {
 }
 
 enum SellerApplicationStatus {
+  DRAFT
   PENDING
   APPROVED
   CHANGES_REQUESTED
