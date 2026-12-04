@@ -16,6 +16,7 @@ import {
   Package,
   DollarSign,
   CreditCard,
+  Bell,
   Settings,
   User,
   HelpCircle,
@@ -69,6 +70,7 @@ export function DashboardSidebar({ user, isMobile = false, onClose }: DashboardS
 
   const accountLinks = [
     { name: "Profile", href: "/profile", icon: User },
+    { name: "Notifications", href: "/notifications", icon: Bell },
     { name: "Settings", href: "/settings", icon: Settings },
     { name: "Help & Support", href: "/contact", icon: HelpCircle },
   ];
