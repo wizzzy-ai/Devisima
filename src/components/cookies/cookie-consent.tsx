@@ -53,7 +53,7 @@ function persistConsent(preferences: CookiePreferences) {
   window.localStorage.setItem(COOKIE_KEY, JSON.stringify(preferences));
 }
 
-function subscribeToConsent(callback: () => void) {
+export function subscribeToConsent(callback: () => void) {
   if (typeof window === "undefined") return () => {};
   window.addEventListener("storage", callback);
   window.addEventListener("devisima:cookie-consent-updated", callback);
@@ -61,6 +61,10 @@ function subscribeToConsent(callback: () => void) {
     window.removeEventListener("storage", callback);
     window.removeEventListener("devisima:cookie-consent-updated", callback);
   };
+}
+
+export function hasAnalyticsConsent() {
+  return Boolean(readStoredConsent()?.analytics);
 }
 
 const hasNoStoredConsent = () => readStoredConsent() === null;
