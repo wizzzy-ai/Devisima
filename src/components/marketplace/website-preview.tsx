@@ -11,7 +11,8 @@ function getScreenshotUrl(siteUrl: string) {
     url.search = "";
     url.hash = "";
     const homePageUrl = encodeURIComponent(url.toString());
-    return `https://api.microlink.io/?url=${homePageUrl}&screenshot=true&meta=false&embed=screenshot.url&waitUntil=load&waitForTimeout=8000`;
+    const waitForTimeout = url.hostname.endsWith(".onrender.com") ? 25000 : 8000;
+    return `https://api.microlink.io/?url=${homePageUrl}&screenshot=true&meta=false&embed=screenshot.url&waitUntil=load&waitForTimeout=${waitForTimeout}`;
   } catch {
     return null;
   }
