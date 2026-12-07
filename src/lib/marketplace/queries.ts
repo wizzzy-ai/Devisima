@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { ProductStatus, ProductType, LicenseType } from "@prisma/client";
+import type { MarketplaceStats } from "@/data/stats";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "";
 const DATABASE_READY = /^(?:postgres(?:ql)?|prisma(?:\+postgres)?):\/\//i.test(DATABASE_URL);
@@ -16,6 +17,57 @@ async function withDatabaseFallback<T>(fallback: T, operation: () => Promise<T>)
     }
     throw error;
   }
+}
+
+export async function getMarketplaceStats(): Promise<MarketplaceStats> {
+  const fallback: MarketplaceStats = {
+    products: 0,
+    creators: 0,
+    purchases: 0,
+    customers: 0,
+    averageRating: null,
+  };
+
+  return withDatabaseFallback(fallback, async () => {
+    const publicProductWhere = {
+      status: ProductStatus.PUBLISHED,
+      adminRestrictedAt: null,
+      seller: { status: "ACTIVE", role: "SELLER", sellerSuspendedAt: null },
+    } satisfies Prisma.ProductWhereInput;
+
+    const paidPurchaseWhere = {
+      order: {
+        status: "PAID",
+        payments: { some: { status: "SUCCESS" } },
+      },
+    } satisfies Prisma.PurchaseWhereInput;
+
+    const [products, creators, purchases, customers, reviews] = await Promise.all([
+      db.product.count({ where: publicProductWhere }),
+      db.user.count({
+        where: { role: "SELLER", status: "ACTIVE", sellerSuspendedAt: null },
+      }),
+      db.purchase.count({ where: paidPurchaseWhere }),
+      db.user.count({
+        where: { role: "USER", status: "ACTIVE" },
+      }),
+      db.review.aggregate({
+        where: {
+          isDeleted: false,
+          product: publicProductWhere,
+        },
+        _avg: { rating: true },
+      }),
+    ]);
+
+    return {
+      products,
+      creators,
+      purchases,
+      customers,
+      averageRating: reviews._avg.rating,
+    };
+  });
 }
 
 export interface MarketplaceFilters {
