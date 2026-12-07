@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownRight, ArrowLeft, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Ferrofluid from "@/components/home/Ferrofluid";
 
 const searchExamples = [
   "Try “brand kit”",
   "Try “invoice app”",
   "Try “website template”",
 ];
+const fluidColors = ["#0F4C5C", "#35D0BA", "#B9E84A"];
 
 export function MarketplaceHeader() {
   const router = useRouter();
@@ -76,41 +78,41 @@ export function MarketplaceHeader() {
   };
 
   return (
-    <section className="relative isolate overflow-hidden bg-primary px-4 pb-12 pt-24 text-primary-foreground sm:pb-16 sm:pt-28">
-      <div className="pointer-events-none absolute -right-24 -top-36 -z-10 h-[28rem] w-[28rem] rounded-full border-[1px] border-border/20 sm:right-8 sm:top-[-20rem] sm:h-[48rem] sm:w-[48rem]" />
-      <div className="pointer-events-none absolute -right-6 top-12 -z-10 h-44 w-44 rounded-full bg-accent opacity-90 blur-[1px] sm:right-[15%] sm:top-16 sm:h-52 sm:w-52" />
-      <div className="pointer-events-none absolute right-16 top-20 -z-10 h-44 w-44 rounded-full border border-border/30 sm:right-[20%] sm:top-24 sm:h-52 sm:w-52" />
-      <div className="container mx-auto max-w-7xl">
-        <div className="max-w-3xl">
-          <div className="mb-8">
-            <button
-              type="button"
-              aria-label="Go back to the previous page"
-              onClick={() => {
-                if (window.history.length > 1) router.back();
-                else router.push("/");
-              }}
-              className="group inline-flex min-h-11 items-center gap-3 rounded-full border border-primary-foreground/15 bg-primary-foreground/[0.06] pr-4 text-sm font-medium text-primary-foreground/85 shadow-sm backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-foreground/10 text-accent transition-colors group-hover:bg-accent group-hover:text-accent-foreground">
-                <ArrowLeft aria-hidden="true" className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-              </span>
-              Back
-            </button>
-          </div>
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary-foreground/15 bg-primary-foreground/5 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-            <Sparkles className="h-3.5 w-3.5" /> The independent digital goods market
-          </div>
-          <h1 className="max-w-2xl text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
-            Good ideas deserve <span className="text-accent">good tools.</span>
+    <section className="relative isolate overflow-hidden bg-[#f7f8ee] px-4 pb-14 pt-40 text-[#122f2b] sm:px-6 sm:pb-20 sm:pt-32 lg:px-8 lg:pb-28">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+        <div className="absolute inset-0 opacity-80">
+          <Ferrofluid
+            className="h-full w-full"
+            dpr={1}
+            colors={fluidColors}
+            speed={0.3}
+            scale={1.2}
+            turbulence={0.8}
+            fluidity={0.15}
+            rimWidth={0.25}
+            sharpness={3}
+            shimmer={1.2}
+            glow={2.5}
+            flowDirection="down"
+            opacity={0.92}
+            mouseInteraction={false}
+          />
+        </div>
+        <div className="absolute inset-0 bg-[#f7f8ee]/55" />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#f7f8ee]" />
+      </div>
+      <div className="relative z-10 mx-auto max-w-7xl">
+        <div className="mx-auto max-w-4xl text-center">
+          <h1 className="text-4xl font-semibold leading-[1.04] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
+            Good ideas deserve <span className="text-[#277f70]">good tools.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-base leading-7 text-primary-foreground/70 sm:text-lg">
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#52645b] sm:text-lg">
             Find software, templates, and clever little shortcuts made by people who know their craft.
           </p>
-          <form onSubmit={handleSearch} className="mt-8 max-w-2xl">
+          <form onSubmit={handleSearch} className="mx-auto mt-8 max-w-3xl">
             <label className="sr-only" htmlFor="marketplace-search">Search the marketplace</label>
-            <div className="flex items-center gap-2 rounded-2xl border border-primary-foreground/15 bg-card p-2 shadow-lg focus-within:ring-4 focus-within:ring-primary/20">
-              <Search className="ml-3 h-5 w-5 shrink-0 text-foreground" />
+            <div className="flex items-center gap-2 rounded-2xl border border-[#e2e6d5] bg-white p-2 shadow-[0_14px_40px_rgba(25,55,42,.08)] transition-shadow focus-within:border-[#74b4a4] focus-within:shadow-[0_14px_40px_rgba(25,55,42,.12)]">
+              <Search aria-hidden="true" className="ml-3 h-5 w-5 shrink-0 text-[#829087]" />
               <input
                 id="marketplace-search"
                 type="search"
@@ -122,16 +124,24 @@ export function MarketplaceHeader() {
                   setSearchFocused(true);
                 }}
                 onBlur={() => setSearchFocused(false)}
-                className="min-w-0 flex-1 bg-transparent px-2 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground sm:text-base"
+                className="h-12 min-w-0 flex-1 bg-transparent px-2 text-sm text-[#173d36] outline-none placeholder:text-[#929c92] sm:text-base"
               />
-              <button type="submit" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-5">
-                Search <ArrowDownRight className="hidden h-4 w-4 sm:block" />
+              <button
+                type="submit"
+                className="inline-flex h-12 shrink-0 items-center gap-2 rounded-[4px] border-2 border-[#0F4C5C] bg-white px-3 text-sm font-bold text-[#0F4C5C] shadow-[4px_4px_0_#0F4C5C] transition-all hover:-translate-y-0.5 hover:bg-[#f7f8f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#277f70] sm:gap-3 sm:px-5 sm:text-base"
+              >
+                Search <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
           </form>
-        </div>
-        <div className="mt-10 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-primary-foreground/50">
-          <span className="h-2 w-2 rounded-full bg-accent" /> Find your next unfair advantage
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#52645b] sm:text-sm">
+            <span className="mr-1">Explore</span>
+            {["Software", "Templates", "SaaS", "APIs"].map((item) => (
+              <span key={item} className="rounded-full border border-[#e2e6d5] bg-white/70 px-3 py-1.5">
+                {item}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </section>

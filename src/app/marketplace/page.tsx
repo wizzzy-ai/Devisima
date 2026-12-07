@@ -11,6 +11,7 @@ import { ArrowUpRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
+import { Navbar } from "@/components/layout/Navbar";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function MarketplacePage({
 
   return (
     <div className="min-h-screen bg-background">
+      <Navbar />
       <MarketplaceHeader />
 
       {featuredProducts.length > 0 && (
