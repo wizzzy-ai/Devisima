@@ -4,6 +4,7 @@ import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
 import { requireAdmin } from "@/lib/auth/guards";
 import { getAdminAnalytics } from "@/lib/analytics";
 import { getAnalyticsDateRange } from "@/lib/analytics/date-range";
+import { PageHero } from "@/components/layout/PageHero";
 
 export const metadata: Metadata = { title: "Marketplace analytics | Devisima", description: "Real marketplace performance and financial reporting.", robots: "noindex" };
 
@@ -20,7 +21,18 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps<"/a
     start: range.start.toISOString().slice(0, 10),
     end: new Date(range.end.getTime() - 1).toISOString().slice(0, 10),
   })}`;
-  return <AdminShell user={admin}><div className="mx-auto max-w-7xl py-2"><header className="mb-7"><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Marketplace reporting</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Analytics &amp; insights</h1><p className="mt-2 text-sm text-muted-foreground">Financial totals use completed orders with successful payments and the seller earnings ledger.</p></header><AnalyticsDashboard kind="admin" data={data} exportHref={exportHref} /></div></AdminShell>;
+  return (
+    <AdminShell user={admin}>
+      <div className="mx-auto max-w-7xl py-2">
+        <PageHero
+          eyebrow="Marketplace reporting"
+          title="Analytics & insights"
+          description="Financial totals use completed orders with successful payments and the seller earnings ledger."
+        />
+        <AnalyticsDashboard kind="admin" data={data} exportHref={exportHref} />
+      </div>
+    </AdminShell>
+  );
 }
 
 function single(value: string | string[] | undefined) {

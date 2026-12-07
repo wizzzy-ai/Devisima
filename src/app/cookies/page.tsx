@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import { PageHero } from "@/components/layout/PageHero";
 
 export const metadata: Metadata = {
   title: "Cookie Policy - Devisima",
@@ -16,8 +17,11 @@ export default function CookiesPage() {
           Back to home
         </Link>
 
-        <h1 className="text-4xl font-bold tracking-tight text-foreground mb-4">Devisima Cookie Policy</h1>
-        <p className="text-muted-foreground mb-8">Effective date: 2026-10-10 | Last updated: 2026-10-10</p>
+        <PageHero
+          eyebrow="Legal"
+          title="Devisima Cookie Policy"
+          description="Effective date: 2026-10-10 | Last updated: 2026-10-10"
+        />
 
         <div className="prose prose-sm sm:prose-base max-w-none">
           <section className="mb-8">

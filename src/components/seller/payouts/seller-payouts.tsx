@@ -32,6 +32,7 @@ type PayoutData = {
 };
 
 type Bank = { name: string; code: string };
+type AccountLookup = { key: string; status: "loading" } | { key: string; status: "resolved"; name: string } | { key: string; status: "error"; message: string };
 
 export function SellerPayouts({ initialData, sellerFirstName }: { initialData: PayoutData; sellerFirstName: string }) {
   const [data, setData] = useState(initialData);
@@ -45,7 +46,10 @@ export function SellerPayouts({ initialData, sellerFirstName }: { initialData: P
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [banksLoading, setBanksLoading] = useState(false);
+  const [accountLookup, setAccountLookup] = useState<AccountLookup | null>(null);
   const payoutIdempotencyKey = useRef<string | null>(null);
+  const lookupKey = bankCode && accountNumber.length === 10 ? `${bankCode}:${accountNumber}` : "";
+  const currentAccountLookup = accountLookup?.key === lookupKey ? accountLookup : null;
 
   const refresh = useCallback(async (requestedPage: number) => {
     const response = await fetch(`/api/seller/payouts?page=${requestedPage}`, { cache: "no-store" });
@@ -81,8 +85,40 @@ export function SellerPayouts({ initialData, sellerFirstName }: { initialData: P
     const nextOpen = !manageAccount;
     setManageAccount(nextOpen);
     setError("");
+    setAccountLookup(null);
     if (nextOpen) await loadBanks();
   }
+
+  useEffect(() => {
+    if (!manageAccount || !bankCode || accountNumber.length !== 10) return;
+
+    const controller = new AbortController();
+    const key = `${bankCode}:${accountNumber}`;
+    const timer = window.setTimeout(async () => {
+      setAccountLookup({ key, status: "loading" });
+      try {
+        const response = await fetch("/api/seller/payout-account/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bankCode, accountNumber }),
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = await response.json() as { accountName?: string; message?: string };
+        if (!response.ok || !result.accountName) throw new Error(result.message || "Could not verify this account.");
+        setAccountLookup({ key, status: "resolved", name: result.accountName });
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setAccountLookup({ key, status: "error", message: cause instanceof Error ? cause.message : "Could not verify this account." });
+        }
+      }
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accountNumber, bankCode, manageAccount]);
 
   async function saveAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,8 +242,11 @@ export function SellerPayouts({ initialData, sellerFirstName }: { initialData: P
             <label className="block text-sm font-medium text-foreground">10-digit account number
               <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{10}" maxLength={10} value={accountNumber} onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, "").slice(0, 10))} disabled={busy} className="mt-1.5 block w-full rounded-xl border border-border bg-background px-3 py-2.5" />
             </label>
-            <p className="text-xs leading-5 text-muted-foreground">Paystack verifies the account name before saving. Changing bank details is disabled while a payout is pending or processing.</p>
-            <button disabled={busy || banksLoading || banks.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60">
+            {currentAccountLookup?.status === "loading" && <p role="status" className="text-sm text-muted-foreground">Verifying account details...</p>}
+            {currentAccountLookup?.status === "resolved" && <p role="status" className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-primary">Account name: <strong>{currentAccountLookup.name}</strong></p>}
+            {currentAccountLookup?.status === "error" && <p role="alert" className="text-sm text-destructive">{currentAccountLookup.message}</p>}
+            <p className="text-xs leading-5 text-muted-foreground">Choose any supported Nigerian bank to verify the account name. Changing bank details is disabled while a payout is pending or processing.</p>
+            <button disabled={busy || currentAccountLookup?.status !== "resolved" || banksLoading || banks.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60">
               {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Verify and save
             </button>
           </form>}

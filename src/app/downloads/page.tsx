@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileArchive } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { PageHero } from "@/components/layout/PageHero";
 import { SecureDownloadButton } from "@/components/purchases/SecureDownloadButton";
 import { requireAuth } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
@@ -19,11 +20,12 @@ export default async function DownloadsPage() {
 
   return (
     <DashboardShell user={user}>
-      <div className="mb-4">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Account</p>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground">Downloads</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Files downloaded from your verified purchases.</p>
-      </div>
+      <PageHero
+        eyebrow="Your Devisima downloads"
+        title="Downloads"
+        description="Files downloaded from your verified purchases."
+        icon={Download}
+      />
 
       {downloads.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-sm">

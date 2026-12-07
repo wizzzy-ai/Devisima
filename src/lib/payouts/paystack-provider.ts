@@ -1,7 +1,47 @@
 import "server-only";
-import type { BankOption, PayoutProvider, ResolvedBankAccount, TransferResult } from "./provider";
+import type { PayoutProvider, ResolvedBankAccount, TransferResult } from "./provider";
 
 const API = "https://api.paystack.co";
+
+// Static list of Nigerian banks (bank codes are stable)
+const NIGERIAN_BANKS = [
+  { name: "Access Bank", code: "044" },
+  { name: "Access Bank (Diamond)", code: "063" },
+  { name: "Citibank Nigeria", code: "023" },
+  { name: "Ecobank Nigeria", code: "050" },
+  { name: "Fidelity Bank", code: "070" },
+  { name: "First Bank of Nigeria", code: "011" },
+  { name: "First City Monument Bank (FCMB)", code: "214" },
+  { name: "Globus Bank", code: "00103" },
+  { name: "Guaranty Trust Bank (GTBank)", code: "058" },
+  { name: "Heritage Bank", code: "030" },
+  { name: "Jaiz Bank", code: "301" },
+  { name: "Keystone Bank", code: "082" },
+  { name: "Kuda Bank", code: "50211" },
+  { name: "Nova Merchant Bank", code: "561" },
+  { name: "Parallex Bank", code: "104" },
+  { name: "Polaris Bank", code: "076" },
+  { name: "PremiumTrust Bank", code: "105" },
+  { name: "Providus Bank", code: "101" },
+  { name: "Stanbic IBTC Bank", code: "221" },
+  { name: "Standard Chartered Bank", code: "068" },
+  { name: "Sterling Bank", code: "232" },
+  { name: "Suntrust Bank", code: "100" },
+  { name: "Titan Trust Bank", code: "102" },
+  { name: "Union Bank of Nigeria", code: "032" },
+  { name: "United Bank for Africa (UBA)", code: "033" },
+  { name: "Unity Bank", code: "215" },
+  { name: "Wema Bank", code: "035" },
+  { name: "Zenith Bank", code: "057" },
+  { name: "9mobile 9Payment Service Bank", code: "120001" },
+  { name: "Airtel Smartcash PSB", code: "120004" },
+  { name: "Globacom (Glo)", code: "120003" },
+  { name: "MTN Mobile Money", code: "120002" },
+  { name: "Opay Digital Services Limited (OPay)", code: "999992" },
+  { name: "PalmPay", code: "999991" },
+  { name: "Paga", code: "100002" },
+  { name: "Pocket App", code: "00716" },
+];
 
 function secret() {
   const value = process.env.PAYSTACK_SECRET_KEY?.trim();
@@ -16,8 +56,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
-  const body = await response.json().catch(() => null) as { status?: boolean; data?: T } | null;
-  if (!response.ok || body?.status !== true || body.data === undefined) throw new Error("Payout provider request failed.");
+  const body = await response.json().catch(() => null) as { status?: boolean; data?: T; message?: string } | null;
+  if (!response.ok || body?.status !== true || body.data === undefined) {
+    console.error("Paystack API request failed", { status: response.status });
+    throw new Error(`${response.status}: Payout provider request failed.`);
+  }
   return body.data;
 }
 
@@ -29,8 +72,8 @@ function transferResult(data: PaystackTransfer): TransferResult {
 
 export const paystackPayoutProvider: PayoutProvider = {
   async listBanks() {
-    const rows = await request<Array<{ name: string; code: string; active: boolean }>>("/bank?country=nigeria&perPage=100");
-    return rows.filter((bank) => bank.active && bank.code).map(({ name, code }) => ({ name, code }));
+    // Return static list of Nigerian banks (no API call, no rate limits)
+    return NIGERIAN_BANKS;
   },
   async resolveAccount(accountNumber: string, bankCode: string) {
     const query = new URLSearchParams({ account_number: accountNumber, bank_code: bankCode });

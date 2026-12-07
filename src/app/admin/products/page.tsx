@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { AdminProductReview } from "@/components/admin/AdminProductReview";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { PageHero } from "@/components/layout/PageHero";
 import { Clock3, Inbox, PackageCheck } from "lucide-react";
 
 export default async function AdminProductsPage() {
@@ -14,22 +15,22 @@ export default async function AdminProductsPage() {
         <Link href="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition hover:text-primary">
           <span aria-hidden="true">←</span> Admin dashboard
         </Link>
-        <header className="mt-6 flex flex-col gap-5 rounded-3xl bg-primary px-6 py-7 text-primary-foreground shadow-sm sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:py-8">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Marketplace operations</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Product review</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-primary-foreground/75 sm:text-base">
-              Review product quality and marketplace readiness. Give sellers clear, actionable feedback when updates are needed.
-            </p>
-          </div>
-          <div className="inline-flex w-fit items-center gap-3 rounded-2xl border border-primary-foreground/15 bg-primary-foreground/5 px-4 py-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent/15 text-accent"><Clock3 className="h-5 w-5" /></span>
-            <span>
-              <span className="block text-2xl font-semibold tabular-nums">{products.length}</span>
-              <span className="block text-xs text-primary-foreground/70">Awaiting review</span>
-            </span>
-          </div>
-        </header>
+        <div className="mt-6">
+          <PageHero
+            eyebrow="Marketplace operations"
+            title="Product review"
+            description="Review product quality and marketplace readiness. Give sellers clear, actionable feedback when updates are needed."
+            aside={
+              <div className="inline-flex w-fit items-center gap-3 rounded-2xl border border-primary-foreground/15 bg-primary-foreground/5 px-4 py-3">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent/15 text-accent"><Clock3 className="h-5 w-5" /></span>
+                <span>
+                  <span className="block text-2xl font-semibold tabular-nums">{products.length}</span>
+                  <span className="block text-xs text-primary-foreground/70">Awaiting review</span>
+                </span>
+              </div>
+            }
+          />
+        </div>
 
         <div className="mb-4 mt-8 flex items-center justify-between gap-3">
           <div>

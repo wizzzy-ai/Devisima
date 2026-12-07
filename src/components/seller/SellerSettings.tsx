@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AlertCircle, Bell, Building2, CreditCard, Mail, Save, User, Store, ShieldCheck, CheckCircle2, X, Upload, AlertTriangle, FileText, Lock, Trash2, Calendar, DollarSign, Clock, History, Eye, EyeOff, Camera } from "lucide-react";
 import { PolicyModal } from "@/components/policies/PolicyModal";
 import SquishSwitch from "@/components/ui/SquishSwitch";
@@ -121,6 +121,17 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
     payoutSchedule: seller.payoutAccount?.payoutSchedule || "weekly",
   });
 
+  const [banks, setBanks] = useState<Array<{ name: string; code: string }>>([]);
+  const [banksLoaded, setBanksLoaded] = useState(false);
+  const [bankListError, setBankListError] = useState<string | null>(null);
+  const [resolvingAccount, setResolvingAccount] = useState(false);
+  const [accountVerified, setAccountVerified] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [savedAccountLast4, setSavedAccountLast4] = useState(seller.payoutAccount?.accountLast4 ?? null);
+  const [savedAccountVerified, setSavedAccountVerified] = useState(seller.payoutAccount?.isVerified ?? false);
+  const [savedAccountUpdatedAt, setSavedAccountUpdatedAt] = useState<Date | null>(seller.payoutAccount?.updatedAt ?? null);
+  const banksLoading = activeTab === "payout" && !banksLoaded;
+
   const [notificationData, setNotificationData] = useState({
     orderEmails: seller.notificationPreference?.orderEmails ?? true,
     paymentEmails: seller.notificationPreference?.paymentEmails ?? true,
@@ -139,6 +150,62 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
     productApprovalInApp: seller.notificationPreference?.productApprovalInApp ?? true,
     securityAlertInApp: seller.notificationPreference?.securityAlertInApp ?? true,
   });
+
+  // Fetch banks when payout tab is active
+  useEffect(() => {
+    if (activeTab !== "payout" || banksLoaded) return;
+    let cancelled = false;
+    fetch("/api/seller/payout-account/banks")
+      .then(async (response) => {
+        const result = await response.json() as { banks?: Array<{ name: string; code: string }>; message?: string };
+        if (!response.ok || !Array.isArray(result.banks) || result.banks.length === 0) {
+          throw new Error(result.message || "Bank list is temporarily unavailable.");
+        }
+        if (!cancelled) setBanks(result.banks);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setBankListError(error instanceof Error ? error.message : "Bank list is temporarily unavailable.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBanksLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, banksLoaded]);
+
+  // Resolve account number when bank code and account number are filled
+  const handleResolveAccount = async () => {
+    if (payoutData.bankCode && payoutData.accountNumber.length === 10) {
+      setResolvingAccount(true);
+      setAccountError(null);
+      try {
+        const response = await fetch("/api/seller/payout-account/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bankCode: payoutData.bankCode,
+            accountNumber: payoutData.accountNumber,
+          }),
+        });
+
+        const result = await response.json() as { accountName?: string; message?: string };
+        if (!response.ok || !result.accountName) {
+          throw new Error(result.message || "Account verification failed.");
+        }
+        const accountName = result.accountName;
+        setPayoutData((prev) => ({ ...prev, accountName }));
+        setAccountVerified(true);
+      } catch (error: unknown) {
+        setAccountError(error instanceof Error ? error.message : "Account verification failed.");
+        setAccountVerified(false);
+      } finally {
+        setResolvingAccount(false);
+      }
+    }
+  };
 
   const handleSaveProfile = async () => {
     setLoading(true);
@@ -192,18 +259,38 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
     setLoading(true);
     setMessage(null);
     try {
-      const response = await fetch("/api/seller/settings/payout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payoutData),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || "Failed to update payout account");
+      if (!accountVerified) {
+        setMessage({ type: "error", text: "Please verify your account before saving." });
+        setLoading(false);
+        return;
       }
 
-      setMessage({ type: "success", text: "Payout account updated successfully" });
+      const response = await fetch("/api/seller/payout-account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bankCode: payoutData.bankCode, accountNumber: payoutData.accountNumber }),
+      });
+      const result = await response.json() as {
+        account?: { accountName: string; bankName: string; bankCode: string; accountLast4: string; isVerified: boolean; updatedAt: string };
+        message?: string;
+      };
+
+      if (!response.ok || !result.account) throw new Error(result.message || "Failed to update payout account");
+      const account = result.account;
+
+      setPayoutData((current) => ({
+        ...current,
+        accountName: account.accountName,
+        accountNumber: "",
+        bankName: account.bankName,
+        bankCode: account.bankCode,
+      }));
+      setSavedAccountLast4(account.accountLast4);
+      setSavedAccountVerified(account.isVerified);
+      setSavedAccountUpdatedAt(new Date(account.updatedAt));
+      setAccountVerified(false);
+      setAccountError(null);
+      setMessage({ type: "success", text: result.message || "Payout account saved successfully" });
     } catch (error) {
       console.error("Failed to update payout account:", error);
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Failed to update payout account" });
@@ -515,7 +602,7 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
                         placeholder="#35D0BA"
                       />
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">Select a color for accents (will be used sparingly, won't replace Devisima's teal)</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Select a color for accents (used sparingly; it will not replace Devisima&apos;s teal)</p>
                   </div>
                 </div>
               </section>
@@ -540,14 +627,14 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
                   <CreditCard className="h-5 w-5 text-primary" />
                   Payout Account
                 </h3>
-                {seller.payoutAccount?.isVerified && (
+                {savedAccountVerified && (
                   <div className="mb-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
                     <div className="flex items-start gap-3">
                       <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                       <div>
                         <p className="text-sm font-semibold text-emerald-700">Account Verified</p>
                         <p className="mt-1 text-xs text-emerald-600">
-                          Your payout account was verified on {seller.payoutAccount.updatedAt?.toLocaleDateString("en-NG")}
+                          Your payout account was verified on {savedAccountUpdatedAt?.toLocaleDateString("en-NG") ?? "today"}
                         </p>
                       </div>
                     </div>
@@ -555,21 +642,62 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
                 )}
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Account Name</label>
-                    <input
-                      type="text"
-                      value={payoutData.accountName}
-                      onChange={(e) => setPayoutData({ ...payoutData, accountName: e.target.value })}
-                      className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
-                      placeholder="Account holder name"
-                    />
+                    <label className="block text-sm font-medium text-foreground mb-2">Select Bank</label>
+                    {banksLoading ? (
+                      <div className="w-full rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-sm text-muted-foreground">
+                        Loading banks...
+                      </div>
+                    ) : (
+                      <select
+                        value={payoutData.bankCode}
+                        onChange={(e) => {
+                          const selectedBank = banks.find((b) => b.code === e.target.value);
+                          setPayoutData({
+                            ...payoutData,
+                            bankCode: e.target.value,
+                            bankName: selectedBank?.name || "",
+                            accountName: "",
+                          });
+                          setAccountVerified(false);
+                          setAccountError(null);
+                        }}
+                        className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      >
+                        <option value="">Select your bank</option>
+                        {banks.map((bank) => (
+                          <option key={bank.code} value={bank.code}>
+                            {bank.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {bankListError && (
+                      <p role="alert" className="mt-1 text-xs text-destructive">
+                        {bankListError}{" "}
+                        <button
+                          type="button"
+                          className="font-semibold underline"
+                          onClick={() => {
+                            setBankListError(null);
+                            setBanksLoaded(false);
+                          }}
+                        >
+                          Try again
+                        </button>
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-2">Account Number</label>
                     <input
                       type="text"
                       value={payoutData.accountNumber}
-                      onChange={(e) => setPayoutData({ ...payoutData, accountNumber: e.target.value })}
+                      onChange={(e) => {
+                        setPayoutData({ ...payoutData, accountNumber: e.target.value, accountName: "" });
+                        setAccountVerified(false);
+                        setAccountError(null);
+                      }}
+                      onBlur={handleResolveAccount}
                       className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
                       placeholder="10-digit account number"
                       maxLength={10}
@@ -577,32 +705,41 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
                     <p className="mt-1 text-xs text-muted-foreground">
                       Enter full account number. Only last 4 digits will be stored for security.
                     </p>
-                    {seller.payoutAccount && (
+                    {savedAccountLast4 && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Current account ends in ****{seller.payoutAccount.accountLast4}
+                        Current account ends in ****{savedAccountLast4}
+                      </p>
+                    )}
+                    {resolvingAccount && (
+                      <p className="mt-1 text-xs text-primary">Verifying account...</p>
+                    )}
+                    {accountError && (
+                      <p className="mt-1 text-xs text-amber-600 flex items-center gap-1">
+                        <AlertCircle className="h-3 w-3" />
+                        {accountError}
+                      </p>
+                    )}
+                    {accountVerified && payoutData.accountName && (
+                      <p className="mt-1 text-xs text-emerald-600 flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Account verified: {payoutData.accountName}
                       </p>
                     )}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Bank Name</label>
+                    <label className="block text-sm font-medium text-foreground mb-2">Account Name</label>
                     <input
                       type="text"
-                      value={payoutData.bankName}
-                      onChange={(e) => setPayoutData({ ...payoutData, bankName: e.target.value })}
+                      value={payoutData.accountName}
                       className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
-                      placeholder="e.g., Access Bank, GTBank"
+                      placeholder="Account holder name (auto-filled from bank)"
+                      readOnly
                     />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Bank Code</label>
-                    <input
-                      type="text"
-                      value={payoutData.bankCode}
-                      onChange={(e) => setPayoutData({ ...payoutData, bankCode: e.target.value })}
-                      className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
-                      placeholder="3-digit bank code"
-                      maxLength={3}
-                    />
+                    {accountVerified && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Verified from bank. Contact support if incorrect.
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>
@@ -610,7 +747,7 @@ export function SellerSettings({ seller }: { seller: SellerData }) {
               <div className="flex justify-end">
                 <button
                   onClick={handleSavePayout}
-                  disabled={loading}
+                  disabled={loading || resolvingAccount || !accountVerified}
                   className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />

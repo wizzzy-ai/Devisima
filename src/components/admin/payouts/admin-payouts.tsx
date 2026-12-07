@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, LoaderCircle, RefreshCw, Wallet, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatMarketplaceMoney } from "@/lib/marketplace/config";
+import { PageHero } from "@/components/layout/PageHero";
 
 type PayoutStatus = "PENDING" | "PROCESSING" | "PAID" | "FAILED" | "CANCELLED";
 type PayoutRow = {
@@ -99,11 +100,12 @@ export function AdminPayouts({ initialData }: { initialData: AdminPayoutData }) 
   }
 
   return <div className="mx-auto max-w-7xl py-2">
-    <header className="mb-7">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Finance operations</p>
-      <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Seller payouts</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Review payout requests, initiate approved transfers, and reconcile ambiguous Paystack outcomes.</p>
-    </header>
+    <PageHero
+      eyebrow="Finance operations"
+      title="Seller payouts"
+      description="Review payout requests, initiate approved transfers, and reconcile ambiguous Paystack outcomes."
+      icon={Wallet}
+    />
     {error && <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"><CircleAlert className="h-4 w-4 shrink-0" />{error}</div>}
     {success && <div role="status" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">{success}</div>}
 

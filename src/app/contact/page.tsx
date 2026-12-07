@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Mail } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { PageHero } from "@/components/layout/PageHero";
 
 export const metadata: Metadata = {
   title: "Contact Support | Devisima",
@@ -20,15 +21,14 @@ export default function ContactPage() {
           Back to home
         </Link>
 
-        <header className="max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">We&apos;re here to help</p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">Contact support</h1>
-          <p className="mt-4 text-lg leading-8 text-muted-foreground">
-            For order, payment, download, refund, or seller-account problems, email Devisima Support with enough detail for us to find the issue.
-          </p>
-        </header>
+        <PageHero
+          eyebrow="We're here to help"
+          title="Contact support"
+          description="For order, payment, download, refund, or seller-account problems, email Devisima Support with enough detail for us to find the issue."
+          icon={Mail}
+        />
 
-        <section className="mt-8 rounded-2xl border border-border bg-card p-6 sm:p-8">
+        <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
           <h2 className="text-xl font-semibold text-foreground">Email Devisima Support</h2>
           <p className="mt-3 leading-7 text-muted-foreground">
             Include the email address on your account, the order or payment reference when relevant, and what happened. For a payment that appears charged but is not confirmed, include the approximate time of payment and do not pay again until the first attempt has been checked.

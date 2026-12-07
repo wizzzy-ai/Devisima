@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Bot, Check, Copy, History, LoaderCircle, MessageCircle, RotateCcw, Send, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
+import IOSMessageList from "@/components/originkit/live-chat";
 
 type Message = { role: "user" | "assistant"; content: string };
 type MessageFeedback = "up" | "down";
@@ -576,7 +577,18 @@ function DevisimaAssistantPanel({
                 </div>
               </div>;
             })}
-            {pending && (!visibleMessages[visibleMessages.length - 1]?.content) && <div className="flex items-center gap-2 pl-9 text-xs text-[#526468]" role="status"><span className="assistant-thinking-dots" aria-hidden="true"><span /><span /><span /></span>Thinking</div>}
+            {pending && (!visibleMessages[visibleMessages.length - 1]?.content) && <div className="flex items-center gap-2 pl-9 text-xs text-[#526468]" role="status">
+              <span className="sr-only">Devisima is thinking</span>
+              <IOSMessageList
+                messages={[]}
+                font={{ fontFamily: "var(--font-sans), sans-serif", fontSize: 12, lineHeight: "1.35" }}
+                showTimestamps={false}
+                showTyping
+                typingSender="them"
+                receivedBubbleColor="color-mix(in srgb, var(--primary) 10%, var(--background))"
+                style={{ width: "auto", height: "auto", minWidth: 0, minHeight: 0, padding: 0 }}
+              />
+            </div>}
             {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-5 text-red-800" role="alert">{error}<button type="button" onClick={() => { const conversation = retryConversationRef.current; if (conversation) void requestAnswer(conversation, retryConversationIdRef.current); }} disabled={pending} className="ml-2 font-semibold underline disabled:opacity-50">Retry</button></div>}
             {generationNotice && <p className="pl-9 text-xs text-[#526468]" role="status">{generationNotice}</p>}
             {visibleMessages.length === 1 && <div className="space-y-2 pt-1">

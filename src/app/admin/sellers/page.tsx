@@ -3,6 +3,7 @@ import { Prisma, SellerApplicationStatus, UserStatus } from "@prisma/client";
 import { AlertTriangle, BadgeCheck, Search, Store, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { PageHero } from "@/components/layout/PageHero";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { getSellerBalances } from "@/lib/earnings/balance";
@@ -121,18 +122,16 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
   return (
     <AdminShell user={admin}>
       <div className="mx-auto max-w-7xl">
-        <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Marketplace operations</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Sellers</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Review seller accounts, monitor marketplace activity, and manage account restrictions without changing financial records.
-            </p>
-          </div>
-          <Link href="/admin/seller-applications" className="inline-flex w-fit items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-muted">
-            <Store className="h-4 w-4 text-primary" /> Review applications
-          </Link>
-        </header>
+        <PageHero
+          eyebrow="Marketplace operations"
+          title="Sellers"
+          description="Review seller accounts, monitor marketplace activity, and manage account restrictions without changing financial records."
+          aside={
+            <Link href="/admin/seller-applications" className="inline-flex w-fit items-center gap-2 rounded-xl border border-primary-foreground/30 bg-primary-foreground/5 px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10">
+              <Store className="h-4 w-4 text-accent" /> Review applications
+            </Link>
+          }
+        />
 
         <section aria-label="Seller summary" className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Summary icon={Users} label="Approved sellers" value={totalApproved} detail="Accounts with an approved application" />

@@ -1,6 +1,7 @@
 import { AdminShell } from "@/components/admin/admin-shell";
 import { SellerApplicationReview } from "@/components/admin/SellerApplicationReview";
 import { requireAdmin } from "@/lib/auth/guards";
+import { PageHero } from "@/components/layout/PageHero";
 import { db } from "@/lib/db/prisma";
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, ExternalLink, Inbox, Link2, Store, UserRound } from "lucide-react";
 import type { SellerApplicationStatus } from "@prisma/client";
@@ -65,19 +66,17 @@ export default async function AdminSellerApplicationsPage() {
   return (
     <AdminShell user={user}>
       <div className="mx-auto max-w-7xl py-2">
-        <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Marketplace operations</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Seller applications</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Review each seller&apos;s profile and portfolio before approving their marketplace access.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Summary value={submittedApplications.length} label="Applications loaded" icon={Store} />
-            <Summary value={pendingCount} label="Awaiting review" icon={CheckCircle2} />
-          </div>
-        </header>
+        <PageHero
+          eyebrow="Marketplace operations"
+          title="Seller applications"
+          description="Review each seller's profile and portfolio before approving their marketplace access."
+          aside={
+            <div className="flex flex-wrap gap-3">
+              <Summary value={submittedApplications.length} label="Applications loaded" icon={Store} />
+              <Summary value={pendingCount} label="Awaiting review" icon={CheckCircle2} />
+            </div>
+          }
+        />
 
         {submittedApplications.length === 0 ? (
           <section className="rounded-2xl border border-border bg-card px-6 py-16 text-center">

@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { useEffect, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { ProductType } from "@prisma/client";
 import { Check, SlidersHorizontal } from "lucide-react";
@@ -12,6 +13,7 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const currentCategory = searchParams.get("category");
   const currentProductType = searchParams.get("productType") as ProductType | null;
@@ -37,9 +39,21 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
 
   const hasActiveFilters = currentCategory || currentProductType || currentMinPrice || currentMaxPrice || currentMinRating;
 
+  useEffect(() => {
+    const desktopBreakpoint = window.matchMedia("(min-width: 64rem)");
+    const updateOpenState = () => setFiltersOpen(desktopBreakpoint.matches);
+    updateOpenState();
+    desktopBreakpoint.addEventListener("change", updateOpenState);
+    return () => desktopBreakpoint.removeEventListener("change", updateOpenState);
+  }, []);
+
   return (
     <aside className="w-full flex-shrink-0 lg:w-60">
-      <details className="group rounded-2xl border border-border bg-card p-4 lg:sticky lg:top-36 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0" open>
+      <details
+        className="group rounded-2xl border border-border bg-card p-4 lg:sticky lg:top-36 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0"
+        open={filtersOpen}
+        onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+      >
        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 lg:mb-5 lg:cursor-default [&::-webkit-details-marker]:hidden">
         <div className="flex w-full items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-semibold text-foreground"><SlidersHorizontal className="h-4 w-4 text-primary" /> Refine results</h2>
@@ -53,7 +67,7 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
           )}
         </div>
         <span className="text-xs text-muted-foreground group-open:hidden lg:hidden">Show</span>
-        <span className="text-xs text-muted-foreground lg:hidden">Hide</span>
+        <span className="hidden text-xs text-muted-foreground group-open:inline lg:hidden">Hide</span>
        </summary>
 
        <div className="mt-5 grid gap-5 border-t border-border pt-5 sm:grid-cols-2 lg:mt-0 lg:grid-cols-1 lg:gap-6 lg:border-0 lg:pt-0">

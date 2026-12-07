@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { UserStatus, Role } from "@prisma/client";
 import { Search, ShieldAlert, UserCheck, ChevronUp, ChevronDown, MoreVertical, Download, UserPlus, Trash2, Key, Eye, ShieldCheck, User } from "lucide-react";
 import SquishSwitch from "@/components/ui/SquishSwitch";
+import { PageHero } from "@/components/layout/PageHero";
 
 interface UserRow {
   id: string;
@@ -195,28 +196,30 @@ export function UsersTable() {
 
   return (
     <div>
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Users</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Manage user accounts and access.</p>
-        </div>
-        <div className="flex gap-2">
+      <PageHero
+        eyebrow="Administration"
+        title="Users"
+        description="Manage user accounts and access."
+        icon={User}
+        aside={
+          <div className="flex flex-wrap gap-2">
           <button
             onClick={handleExportCSV}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium border border-border rounded-lg hover:bg-muted transition-colors"
+            className="flex items-center gap-2 rounded-xl border border-primary-foreground/30 bg-primary-foreground/5 px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-foreground/10"
           >
             <Download className="w-4 h-4" />
             Export
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+            className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent/90"
           >
             <UserPlus className="w-4 h-4" />
             Add User
           </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className="rounded-2xl border bg-card p-6 shadow-sm mb-6">
         <form onSubmit={handleSearch} className="flex flex-wrap gap-4 items-center">
