@@ -24,7 +24,9 @@ export async function POST(request: Request) {
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
 
   const user = await getCurrentUser();
-  if (user?.status === "ACTIVE" && user.id === product.sellerId) return NextResponse.json({ tracked: false });
+  if (user?.role === "ADMIN" || (user?.status === "ACTIVE" && user.id === product.sellerId)) {
+    return NextResponse.json({ tracked: false });
+  }
 
   const cookieStore = await cookies();
   let visitorToken = cookieStore.get(sessionCookie)?.value;
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
   const viewDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const record = await db.productView.upsert({
     where: { productId_sessionKey_viewDate: { productId: product.id, sessionKey, viewDate } },
-    create: { productId: product.id, userId: user?.status === "ACTIVE" ? user.id : null, sessionKey, viewDate },
+    create: { productId: product.id, sessionKey, viewDate },
     update: {},
     select: { id: true },
   });
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 90,
+    maxAge: 60 * 60 * 24 * 400,
   });
   return record ? response : NextResponse.json({ tracked: false });
 }

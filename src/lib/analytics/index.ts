@@ -106,7 +106,7 @@ export async function getSellerAnalytics(sellerId: string, range: AnalyticsDateR
   const previousSaleWhere = validSaleLedgerWhere(range.previousStart, range.previousEnd, sellerId);
   const [
     productCount, publishedProducts, sales, previousSales, salesCount, orderIds, previousOrderIds,
-    reviewAggregate, reviewCount, views, downloads, wishlistCount, series, performance, reviewDistribution,
+    reviewAggregate, reviewCount, views, uniqueVisitors, downloads, wishlistCount, series, performance, reviewDistribution,
   ] = await Promise.all([
     db.product.count({ where: productWhere }),
     db.product.count({ where: { sellerId, status: "PUBLISHED" } }),
@@ -118,6 +118,7 @@ export async function getSellerAnalytics(sellerId: string, range: AnalyticsDateR
     db.review.aggregate({ where: { isDeleted: false, product: { sellerId }, createdAt: { gte: range.start, lt: range.end } }, _avg: { rating: true }, _count: true }),
     db.review.count({ where: { isDeleted: false, product: { sellerId } } }),
     db.productView.count({ where: { product: { sellerId }, viewedAt: { gte: range.start, lt: range.end } } }),
+    countSellerUniqueVisitors(sellerId, range),
     db.download.count({ where: { product: { sellerId }, downloadedAt: { gte: range.start, lt: range.end } } }),
     db.wishlistItem.count({ where: { product: { sellerId }, createdAt: { gte: range.start, lt: range.end } } }),
     getRevenueSeries(range, sellerId),
@@ -140,6 +141,7 @@ export async function getSellerAnalytics(sellerId: string, range: AnalyticsDateR
       periodReviews: reviewAggregate._count,
       averageRating: reviewAggregate._avg.rating,
       views,
+      uniqueVisitors,
       downloads,
       wishlistAdds: wishlistCount,
       conversionRate: views ? (salesCount / views) * 100 : null,
@@ -166,8 +168,9 @@ export async function getProductAnalytics(sellerId: string, productId: string, r
     select: { id: true, title: true, status: true, totalViews: true, createdAt: true, category: { select: { name: true } } },
   });
   if (!product) return null;
-  const [viewCount, wishlistCount, downloads, reviews, saleSummary, orders] = await Promise.all([
+  const [viewCount, uniqueVisitors, wishlistCount, downloads, reviews, saleSummary, orders] = await Promise.all([
     db.productView.count({ where: { productId, viewedAt: { gte: range.start, lt: range.end } } }),
+    countProductUniqueVisitors(productId, range),
     db.wishlistItem.count({ where: { productId, createdAt: { gte: range.start, lt: range.end } } }),
     db.download.count({ where: { productId, downloadedAt: { gte: range.start, lt: range.end } } }),
     db.review.aggregate({ where: { productId, isDeleted: false, createdAt: { gte: range.start, lt: range.end } }, _avg: { rating: true }, _count: true }),
@@ -178,6 +181,7 @@ export async function getProductAnalytics(sellerId: string, productId: string, r
     product,
     metrics: {
       views: viewCount,
+      uniqueVisitors,
       wishlistAdds: wishlistCount,
       purchases: saleSummary._count,
       orders: orders.filter((entry) => entry.orderId !== null).length,
@@ -358,12 +362,22 @@ async function getSellerProductPerformance(sellerId: string, range: AnalyticsDat
     db.sellerTransaction.groupBy({ by: ["productId"], where: { ...validSaleLedgerWhere(range.start, range.end, sellerId), productId: { in: ids } }, _sum: { grossAmount: true, netAmount: true }, _count: { _all: true } }),
     db.download.groupBy({ by: ["productId"], where: { productId: { in: ids }, downloadedAt: { gte: range.start, lt: range.end } }, _count: { _all: true } }),
     db.wishlistItem.groupBy({ by: ["productId"], where: { productId: { in: ids }, createdAt: { gte: range.start, lt: range.end } }, _count: { _all: true } }),
-    db.productView.groupBy({ by: ["productId"], where: { productId: { in: ids }, viewedAt: { gte: range.start, lt: range.end } }, _count: { _all: true } }),
+    ids.length
+      ? db.$queryRaw<Array<{ productId: string; views: bigint; uniqueVisitors: bigint }>>(Prisma.sql`
+          SELECT "productId", COUNT(*) AS views, COUNT(DISTINCT "sessionKey") AS "uniqueVisitors"
+          FROM "ProductView"
+          WHERE "productId" IN (${Prisma.join(ids)})
+            AND "viewedAt" >= ${range.start}
+            AND "viewedAt" < ${range.end}
+          GROUP BY "productId"
+        `)
+      : Promise.resolve([] as Array<{ productId: string; views: bigint; uniqueVisitors: bigint }>),
   ]);
   const salesById = new Map(sales.flatMap((row) => row.productId ? [[row.productId, row] as const] : []));
   const downloadById = new Map(downloads.map((row) => [row.productId, row._count._all]));
   const wishlistById = new Map(wishlists.map((row) => [row.productId, row._count._all]));
-  const viewsById = new Map(views.map((row) => [row.productId, row._count._all]));
+  const viewsById = new Map(views.map((row) => [row.productId, Number(row.views)]));
+  const uniqueVisitorsById = new Map(views.map((row) => [row.productId, Number(row.uniqueVisitors)]));
   return products.map((product) => {
     const sale = salesById.get(product.id);
     const viewCount = viewsById.get(product.id) ?? 0;
@@ -376,9 +390,33 @@ async function getSellerProductPerformance(sellerId: string, range: AnalyticsDat
       downloads: downloadById.get(product.id) ?? 0,
       wishlistAdds: wishlistById.get(product.id) ?? 0,
       views: viewCount,
+      uniqueVisitors: uniqueVisitorsById.get(product.id) ?? 0,
       conversionRate: viewCount ? (unitCount / viewCount) * 100 : null,
     };
   }).sort((a, b) => b.revenue - a.revenue);
+}
+
+async function countSellerUniqueVisitors(sellerId: string, range: AnalyticsDateRange) {
+  const [result] = await db.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+    SELECT COUNT(DISTINCT pv."sessionKey") AS count
+    FROM "ProductView" pv
+    INNER JOIN "Product" p ON p."id" = pv."productId"
+    WHERE p."sellerId" = ${sellerId}
+      AND pv."viewedAt" >= ${range.start}
+      AND pv."viewedAt" < ${range.end}
+  `);
+  return Number(result?.count ?? 0n);
+}
+
+async function countProductUniqueVisitors(productId: string, range: AnalyticsDateRange) {
+  const [result] = await db.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+    SELECT COUNT(DISTINCT "sessionKey") AS count
+    FROM "ProductView"
+    WHERE "productId" = ${productId}
+      AND "viewedAt" >= ${range.start}
+      AND "viewedAt" < ${range.end}
+  `);
+  return Number(result?.count ?? 0n);
 }
 
 type RevenueSeriesItem = { date: string; gross: number; commission: number; earnings: number; refunds: number; sales: number };

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { getProductAnalytics } from "@/lib/analytics";
-import { Activity, Download, Eye, Heart, MessageSquare, ShoppingBag, Star, Wallet } from "lucide-react";
+import { Activity, Download, Eye, Heart, MessageSquare, ShoppingBag, Star, Users, Wallet } from "lucide-react";
 
 type ProductAnalytics = NonNullable<Awaited<ReturnType<typeof getProductAnalytics>>>;
 
@@ -10,6 +10,7 @@ export function ProductAnalyticsPanel({ data }: { data: ProductAnalytics }) {
   const { metrics } = data;
   const items = [
     ["Views", metrics.views, Eye],
+    ["Unique visitors", metrics.uniqueVisitors, Users],
     ["Wishlist additions", metrics.wishlistAdds, Heart],
     ["Purchases", metrics.purchases, ShoppingBag],
     ["Downloads", metrics.downloads, Download],
@@ -29,7 +30,7 @@ export function ProductAnalyticsPanel({ data }: { data: ProductAnalytics }) {
       <button className="h-10 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground">Apply</button>
     </form>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(([label,value,Icon])=><article key={label} className="rounded-2xl border border-border bg-card p-5 shadow-sm"><div className="flex items-start justify-between"><div><p className="text-sm font-medium text-muted-foreground">{label}</p><p className="mt-3 text-2xl font-semibold text-foreground">{typeof value === "number" ? new Intl.NumberFormat("en-NG").format(value) : value}</p></div><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5"/></span></div></article>)}</div>
-    <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{metrics.views ? "Conversion rate is purchases divided by unique deduplicated views in this selected period." : "No product views yet. Conversion rate will be available after a meaningful product view is recorded."}</p>
+    <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{metrics.views ? "Views count once per visitor each UTC day; unique visitors are deduplicated across the selected period. Conversion rate uses the recorded views." : "No product views yet. Conversion rate will be available after a meaningful product view is recorded."}</p>
   </section>;
 }
 
