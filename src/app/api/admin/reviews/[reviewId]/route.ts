@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
+import { refreshProductRatingSummary } from "@/lib/reviews/ratings";
 
 // GET - Single review details
 export async function GET(request: Request, { params }: { params: Promise<{ reviewId: string }> }) {
@@ -56,17 +57,28 @@ export async function PUT(request: Request, { params }: { params: Promise<{ revi
   const { reviewId } = await params;
 
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ message: "A valid review update is required." }, { status: 400 });
+    }
     const { isVerified, isDeleted } = body;
 
-    const review = await db.review.update({
-      where: { id: reviewId },
-      data: {
-        ...(isVerified !== undefined && { isVerified }),
-        ...(isDeleted !== undefined && { isDeleted }),
-      },
+    const review = await db.$transaction(async (transaction) => {
+      const current = await transaction.review.findUnique({ where: { id: reviewId }, select: { productId: true } });
+      if (!current) return null;
+      await transaction.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${current.productId} FOR UPDATE`;
+      const updated = await transaction.review.update({
+        where: { id: reviewId },
+        data: {
+          ...(isVerified !== undefined && { isVerified }),
+          ...(isDeleted !== undefined && { isDeleted }),
+        },
+      });
+      if (isDeleted !== undefined) await refreshProductRatingSummary(transaction, current.productId);
+      return updated;
     });
 
+    if (!review) return NextResponse.json({ message: "Review not found." }, { status: 404 });
     return NextResponse.json({ review, message: "Review updated successfully." });
   } catch (error) {
     console.error("Failed to update review:", error);
@@ -82,10 +94,16 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ r
   const { reviewId } = await params;
 
   try {
-    await db.review.delete({
-      where: { id: reviewId },
+    const deleted = await db.$transaction(async (transaction) => {
+      const current = await transaction.review.findUnique({ where: { id: reviewId }, select: { productId: true } });
+      if (!current) return false;
+      await transaction.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${current.productId} FOR UPDATE`;
+      await transaction.review.delete({ where: { id: reviewId } });
+      await refreshProductRatingSummary(transaction, current.productId);
+      return true;
     });
 
+    if (!deleted) return NextResponse.json({ message: "Review not found." }, { status: 404 });
     return NextResponse.json({ message: "Review deleted permanently." });
   } catch (error) {
     console.error("Failed to delete review:", error);

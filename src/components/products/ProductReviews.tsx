@@ -1,4 +1,6 @@
 import { Star, BadgeCheck, MessageSquareText } from "lucide-react";
+import Link from "next/link";
+import { ReviewSubmissionForm } from "@/components/products/ReviewSubmissionForm";
 
 type ReviewData = {
   id: string;
@@ -14,11 +16,23 @@ export function ProductReviews({
   reviewCount,
   reviews,
   ratingCounts,
+  productId,
+  slug,
+  canReview,
+  isAuthenticated,
+  existingReview,
+  reviewUnavailable,
 }: {
   averageRating: number;
   reviewCount: number;
   reviews: ReviewData[];
   ratingCounts: Array<{ rating: number; _count: { _all: number } }>;
+  productId: string;
+  slug: string;
+  canReview: boolean;
+  isAuthenticated: boolean;
+  existingReview: { rating: number; comment: string } | null;
+  reviewUnavailable: boolean;
 }) {
   const counts = new Map(ratingCounts.map((item) => [item.rating, item._count._all]));
   const actualCount = ratingCounts.reduce((total, item) => total + item._count._all, 0);
@@ -27,7 +41,7 @@ export function ProductReviews({
     <section id="reviews" className="scroll-mt-8 border-t border-[#e3e8e2] pt-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0F4C5C]">Buyer feedback</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-[#101820]">Reviews</h2></div>
-        <p className="text-sm text-[#66756b]">Reviews are available to read. Verified purchase reviews can be added when the purchase flow is available.</p>
+        <p className="text-sm text-[#66756b]">Feedback from customers who purchased this product.</p>
       </div>
 
       <div className="mt-5 grid gap-6 rounded-2xl border border-[#dce3dd] bg-white p-5 md:grid-cols-[220px_1fr] md:p-6">
@@ -45,6 +59,16 @@ export function ProductReviews({
         </div>
       </div>
 
+      {canReview && <ReviewSubmissionForm productId={productId} existingReview={existingReview} />}
+      {reviewUnavailable && <p className="mt-5 rounded-xl border border-[#e5e9e6] bg-white px-4 py-3 text-sm text-[#66756b]">Your review for this product is unavailable and cannot be edited.</p>}
+      {!canReview && !reviewUnavailable && <div className="mt-5 rounded-xl border border-[#e5e9e6] bg-white px-4 py-3 text-sm text-[#66756b]">
+        {existingReview ? <p>You have already reviewed this product.</p> : <p>
+          {isAuthenticated
+            ? "Only customers with a completed purchase can leave a verified review."
+            : <>Only customers with a completed purchase can leave a verified review. <Link href={`/login?callbackUrl=${encodeURIComponent(`/products/${slug}#reviews`)}`} className="font-semibold text-[#0F4C5C] underline-offset-2 hover:underline">Sign in</Link> if you have purchased it.</>}
+        </p>}
+      </div>}
+
       {reviews.length ? <div className="mt-5 divide-y divide-[#e3e8e2] rounded-2xl border border-[#dce3dd] bg-white px-5 sm:px-6">
         {reviews.map((review) => {
           const initials = review.user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -59,7 +83,7 @@ export function ProductReviews({
           </article>;
         })}
         {reviewCount > reviews.length && <p className="border-t border-[#e3e8e2] py-4 text-center text-sm text-[#66756b]">Showing the latest {reviews.length} reviews.</p>}
-      </div> : <div className="mt-5 rounded-2xl border border-dashed border-[#cdd8ce] bg-white px-6 py-10 text-center"><MessageSquareText className="mx-auto h-8 w-8 text-[#0F4C5C]/60" /><h3 className="mt-3 font-semibold text-[#263d34]">No reviews yet</h3><p className="mt-1 text-sm text-[#66756b]">Be the first to share feedback after verified purchases are supported.</p></div>}
+      </div> : <div className="mt-5 rounded-2xl border border-dashed border-[#cdd8ce] bg-white px-6 py-10 text-center"><MessageSquareText className="mx-auto h-8 w-8 text-[#0F4C5C]/60" /><h3 className="mt-3 font-semibold text-[#263d34]">No reviews yet</h3><p className="mt-1 text-sm text-[#66756b]">{canReview ? "You’ve purchased this product. Share your experience above to be the first reviewer." : "Verified buyers can be the first to share their experience."}</p></div>}
     </section>
   );
 }

@@ -53,10 +53,10 @@ export function WishlistButton({ productId, initialWishlisted, slug, compact = f
         type="button"
         onClick={() => toggleWishlist(!isWishlisted)}
         disabled={busy}
-        className={`${compact ? "grid h-10 w-10 place-items-center rounded-full bg-white shadow-sm" : "flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium"} transition-all disabled:cursor-wait disabled:opacity-60 ${
+        className={`${compact ? "grid h-10 w-10 place-items-center rounded-full bg-white shadow-sm" : "flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold"} transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35D0BA] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${
           isWishlisted
-            ? compact ? "text-pink-600" : "border-pink-500 bg-pink-50 text-pink-600"
-            : compact ? "text-gray-600 hover:bg-gray-50" : "border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50"
+            ? compact ? "text-pink-600" : "border-[#b9e6d2] bg-[#eff9f2] text-[#17664f]"
+            : compact ? "text-gray-600 hover:bg-gray-50" : "border-[#d8e4dc] bg-white text-[#52675e] hover:border-[#9ebdae] hover:bg-[#f6faf7]"
         }`}
         aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
         aria-pressed={isWishlisted}

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, Code2, ExternalLink, FileArchive, PackageCheck, ShieldCheck, Star } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BadgeCheck, BookOpen, Check, Code2, ExternalLink, FileArchive, LockKeyhole, PackageCheck, ShieldCheck, Star } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { buttonVariants } from "@/components/ui/button";
@@ -68,11 +68,18 @@ export default async function ProductDetailsPage({ params }: PageProps) {
   if (!product) notFound();
 
   const user = await getCurrentUser();
-  const ownedPurchase = user?.status === "ACTIVE" ? await db.purchase.findFirst({
-    where: { userId: user.id, productId: product.id, order: { status: "PAID", payments: { some: { status: "SUCCESS" } } } },
-    orderBy: { purchasedAt: "desc" },
-    select: { id: true },
-  }) : null;
+  const [ownedPurchase, currentReview] = user?.status === "ACTIVE" ? await Promise.all([
+    db.purchase.findFirst({
+      where: { userId: user.id, productId: product.id, order: { status: "PAID", payments: { some: { status: "SUCCESS" } } } },
+      orderBy: { purchasedAt: "desc" },
+      select: { id: true },
+    }),
+    db.review.findFirst({
+      where: { userId: user.id, productId: product.id },
+      orderBy: { createdAt: "desc" },
+      select: { rating: true, comment: true, isDeleted: true },
+    }),
+  ]) : [null, null] as const;
   const { reviews, ratingCounts, relatedProducts, sellerProducts, isWishlisted } = await getProductDetailCollections(product, user?.status === "ACTIVE" ? user.id : undefined);
   const sellerInitials = product.seller.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const demoUrl = safeExternalUrl(product.demoUrl);
@@ -102,42 +109,54 @@ export default async function ProductDetailsPage({ params }: PageProps) {
           <div className="grid min-w-0 items-start gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.8fr)] lg:gap-10">
             <ProductGallery title={product.title} assets={product.assets} legacyImages={product.images} demoUrl={demoUrl} videoUrl={videoUrl} />
 
-            <aside className="min-w-0 rounded-2xl border border-[#e5e7eb] bg-white p-6 shadow-lg sm:p-8 lg:sticky lg:top-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#f0fdf4] px-3 py-1.5 text-xs font-semibold text-[#166534]">{product.category.name}</span>
-                <span className="rounded-full bg-[#f8fafc] px-3 py-1.5 text-xs font-medium text-[#64748b]">{label(product.productType)}</span>
+            <aside className="relative min-w-0 overflow-hidden rounded-[1.75rem] border border-[#dce8e2] bg-white p-5 shadow-[0_24px_70px_-38px_rgba(15,76,92,0.5)] sm:p-7 lg:sticky lg:top-6">
+              <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0F4C5C] via-[#35D0BA] to-[#c7eadc]" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#537168]"><span className="h-2 w-2 rounded-full bg-[#35b68a] shadow-[0_0_0_3px_rgba(53,208,186,0.14)]" />Digital product</span>
+                <span className="rounded-full border border-[#dcebe3] bg-[#f4faf6] px-3 py-1.5 text-xs font-semibold text-[#17664f]">{product.category.name}</span>
               </div>
-              <h1 className="mt-5 break-words text-3xl font-bold leading-tight tracking-tight text-[#0f172a] sm:text-[2.25rem]">{product.title}</h1>
-              <p className="mt-4 text-base leading-7 text-[#64748b]">{product.shortDescription}</p>
+              <span className="mt-3 inline-flex rounded-full bg-[#f4f6f5] px-3 py-1 text-xs font-medium text-[#65756f]">{label(product.productType)}</span>
+              <h1 className="mt-4 break-words text-3xl font-bold leading-[1.1] tracking-[-0.04em] text-[#142b28] sm:text-[2.5rem]">{product.title}</h1>
+              <p className="mt-3 text-[15px] leading-6 text-[#687a73]">{product.shortDescription}</p>
 
-              <a href="#reviews" className="mt-5 inline-flex items-center gap-2 text-sm text-[#64748b] hover:text-[#0f172a] transition-colors">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#0f172a]"><Star className="h-4 w-4 fill-[#f59e0b] text-[#f59e0b]" />{product.reviewCount ? product.averageRating.toFixed(1) : "New"}</span>
-                <span className="text-[#64748b]">{product.reviewCount ? `${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : "No reviews yet"}</span>
+              <a href="#reviews" className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-full border border-[#edf0ed] bg-[#fbfcfa] px-3 py-1.5 text-sm transition hover:border-[#d8e5de] hover:bg-[#f5faf6]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#263b35]"><Star className="h-4 w-4 fill-[#f3a820] text-[#f3a820]" />{product.reviewCount ? product.averageRating.toFixed(1) : "New"}</span>
+                <span className="h-1 w-1 rounded-full bg-[#b7c3bd]" />
+                <span className="text-[#687a73]">{product.reviewCount ? `${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : "No reviews yet"}</span>
               </a>
 
-              <div className="mt-6 rounded-xl bg-gradient-to-br from-[#f8fafc] to-[#f1f5f9] border border-[#e2e8f0] p-5">
-                <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-                  <p className="text-4xl font-bold tracking-tight text-[#0f172a]">₦{product.price.toLocaleString()}</p>
-                  {discount > 0 && (
-                    <>
-                      <span className="text-sm text-[#94a3b8] line-through">₦{product.compareAtPrice?.toLocaleString()}</span>
-                      <span className="rounded-full bg-[#dcfce7] px-3 py-1 text-xs font-semibold text-[#166534]">Save {discount}%</span>
-                    </>
-                  )}
+              <div className="mt-6 rounded-2xl border border-[#dcebe3] bg-gradient-to-br from-[#f3faf6] via-[#f8fbf8] to-[#f0f7f5] p-5 sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#61766d]">One-time purchase</p>
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <p className="text-[2.6rem] font-bold leading-none tracking-[-0.055em] text-[#142b28]">₦{product.price.toLocaleString()}</p>
+                      {discount > 0 && <span className="text-sm font-medium text-[#8a9a92] line-through">₦{product.compareAtPrice?.toLocaleString()}</span>}
+                    </div>
+                  </div>
+                  {discount > 0 && <span className="shrink-0 rounded-full bg-[#dff5e8] px-3 py-1.5 text-xs font-bold text-[#17664f]">Save {discount}%</span>}
                 </div>
-                <p className="mt-2 text-sm font-medium text-[#64748b]">{label(product.licenseType)} license</p>
+                <div className="mt-4 flex items-center gap-2 border-t border-[#dce9e1] pt-3 text-sm text-[#52675e]">
+                  <BadgeCheck className="h-4 w-4 shrink-0 text-[#19836f]" />
+                  <span>{label(product.licenseType)} license</span>
+                </div>
               </div>
 
-              <div className="mt-6 space-y-3">
+              <div className="mt-5 space-y-3">
                 <ProductPurchaseActions productId={product.id} ownedPurchaseId={ownedPurchase?.id} isSellerOwner={user?.id === product.seller.id} />
               </div>
-              <div className="mt-4 flex flex-col items-center gap-2">
+              <div className="mt-3 flex flex-col items-center gap-2">
                 <WishlistButton productId={product.id} initialWishlisted={isWishlisted} slug={product.slug} />
-                <p className="text-center text-xs leading-5 text-[#94a3b8]">Keep this product handy for later.</p>
+                <p className="text-center text-xs leading-5 text-[#82928b]">Keep this product handy for later.</p>
               </div>
 
-              <div className="mt-8 flex items-center gap-4 rounded-xl border border-[#e5e7eb] bg-[#f8fafc] p-4">
-                <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-[#e0f2fe] to-[#bae6fd] text-sm font-bold text-[#0369a1] shadow-sm">
+              <div className="mt-5 flex items-center justify-center gap-2 border-y border-[#edf1ee] py-3 text-[11px] font-medium text-[#718078]">
+                <LockKeyhole className="h-3.5 w-3.5 text-[#16806c]" />
+                <span>Secure checkout</span><span aria-hidden="true" className="text-[#bcc7c1]">•</span><span>Download after purchase</span>
+              </div>
+
+              <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#e2ebe5] bg-[#f7faf8] p-3.5 sm:gap-4 sm:p-4">
+                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-[#dff4e9] to-[#d8eeed] text-sm font-bold text-[#12604f] ring-2 ring-white shadow-sm sm:h-14 sm:w-14">
                   {product.seller.image ? (
                     <Image src={product.seller.image} alt={`${product.seller.name}'s profile photo`} width={56} height={56} unoptimized className="h-full w-full object-cover" />
                   ) : (
@@ -145,12 +164,12 @@ export default async function ProductDetailsPage({ params }: PageProps) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-[#64748b]">Created by</p>
-                  <p className="truncate font-semibold text-[#0f172a]">{product.seller.name}</p>
-                  <p className="text-xs text-[#64748b]">{product.seller._count.products} published product{product.seller._count.products === 1 ? "" : "s"}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#74847c]">Created by</p>
+                  <p className="mt-0.5 truncate text-sm font-semibold text-[#1d332d] sm:text-base">{product.seller.name}</p>
+                  <p className="mt-0.5 text-xs text-[#718078]">{product.seller._count.products} published product{product.seller._count.products === 1 ? "" : "s"}</p>
                 </div>
-                <Link href={`/sellers/${product.seller.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0 rounded-lg border-[#cbd5e1] bg-white text-[#0f172a] hover:bg-[#f1f5f9] hover:border-[#94a3b8]" })}>
-                  View store
+                <Link href={`/sellers/${product.seller.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9 shrink-0 rounded-xl border-[#d8e4dc] bg-white px-3 text-xs font-semibold text-[#31564b] hover:border-[#9bbbae] hover:bg-[#f0f8f3] sm:px-3.5 sm:text-sm" })}>
+                  Store <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                 </Link>
               </div>
             </aside>
@@ -183,7 +202,18 @@ export default async function ProductDetailsPage({ params }: PageProps) {
                 {product.tags.length > 0 && <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e7ece7] pt-4">{product.tags.map((tag) => <span key={tag} className="rounded-full bg-[#eef4e9] px-3 py-1.5 text-xs font-medium text-[#315d4a]">#{tag}</span>)}</div>}
               </section>
 
-              <ProductReviews averageRating={product.averageRating} reviewCount={product.reviewCount} reviews={reviews} ratingCounts={ratingCounts} />
+              <ProductReviews
+                averageRating={product.averageRating}
+                reviewCount={product.reviewCount}
+                reviews={reviews}
+                ratingCounts={ratingCounts}
+                productId={product.id}
+                slug={product.slug}
+                canReview={Boolean(ownedPurchase && !currentReview?.isDeleted)}
+                isAuthenticated={user?.status === "ACTIVE"}
+                existingReview={currentReview && !currentReview.isDeleted ? currentReview : null}
+                reviewUnavailable={Boolean(currentReview?.isDeleted)}
+              />
             </section>
 
             <aside className="space-y-5">

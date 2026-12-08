@@ -10,6 +10,7 @@ const rules: Record<string, Rule> = {
   "admin:suspend": { limit: 20, windowMs: 60 * 60_000 }, "admin:restore": { limit: 20, windowMs: 60 * 60_000 }, "admin:role-change": { limit: 10, windowMs: 60 * 60_000 },
   "admin:seller-approve": { limit: 30, windowMs: 60 * 60_000 }, "admin:seller-reject": { limit: 30, windowMs: 60 * 60_000 },
   downloadUser: { limit: 60, windowMs: 60 * 60_000 },
+  productReview: { limit: 5, windowMs: 60 * 60_000 },
   assetUpload: { limit: 30, windowMs: 60 * 60_000 },
   avatarUpload: { limit: 30, windowMs: 60 * 60_000 },
   productView: { limit: 300, windowMs: 60 * 60_000 },
