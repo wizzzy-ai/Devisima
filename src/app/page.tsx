@@ -10,6 +10,7 @@ import { TopSellers } from "@/components/home/TopSellers";
 import { WhyDevisima } from "@/components/home/WhyDevisima";
 import { SellerCTA } from "@/components/home/SellerCTA";
 import { FinalCTA } from "@/components/home/FinalCTA";
+import { SocialUpdates } from "@/components/home/SocialUpdates";
 import { ScrollReveal } from "@/components/home/ScrollReveal";
 
 export default function Home() {
@@ -25,6 +26,7 @@ export default function Home() {
         <ScrollReveal><NewProducts /></ScrollReveal>
         <ScrollReveal><TopSellers /></ScrollReveal>
         <ScrollReveal><WhyDevisima /></ScrollReveal>
+        <ScrollReveal><SocialUpdates /></ScrollReveal>
         <ScrollReveal><SellerCTA /></ScrollReveal>
         <ScrollReveal><FinalCTA /></ScrollReveal>
       </main>
