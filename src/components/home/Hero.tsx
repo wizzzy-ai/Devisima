@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowRight, Search, Star } from "lucide-react";
 import Ferrofluid from "./Ferrofluid";
 import Lanyard from "@/components/Lanyard";
@@ -56,11 +55,6 @@ export function Hero() {
             <span>Software, templates &amp; tools</span>
             <span className="hidden h-4 w-px bg-[#cfd7c8] sm:block" />
             <span>Made by independent creators</span>
-          </div>
-          <div className="hero-intro hero-intro-6 mt-9 flex flex-wrap items-center gap-4">
-            <Link href="/marketplace" className="inline-flex h-12 items-center gap-3 rounded-[4px] border-2 border-[#0F4C5C] bg-white px-5 text-base font-bold text-[#0F4C5C] shadow-[4px_4px_0_#0F4C5C] transition-all hover:-translate-y-0.5 hover:bg-[#f7f8f6]">
-              Explore the marketplace <ArrowRight className="h-4 w-4" />
-            </Link>
           </div>
         </div>
 
