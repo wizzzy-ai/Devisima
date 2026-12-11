@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
-import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck, Play } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
@@ -376,7 +376,19 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Seller studio <span className="mx-2 text-primary-foreground/30">/</span> {product ? "Edit listing" : "New listing"}</p>
       <h1 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">{product ? "Make your product shine." : "Let’s get your product out there."}</h1>
       <p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/70 sm:text-base">Tell the story, add the details, and set your price. You can save a draft whenever you like.</p>
-      <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-primary-foreground/15 bg-card/5 px-3 py-2 text-xs font-medium text-primary-foreground/75"><span className="h-2 w-2 rounded-full bg-accent" /> Your listing stays private until it’s approved</div>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/15 bg-card/5 px-3 py-2 text-xs font-medium text-primary-foreground/75">
+          <span className="h-2 w-2 rounded-full bg-accent" /> Your listing stays private until it’s approved
+        </div>
+        <Link
+          href="/seller-guide"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-primary-foreground/20 px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary-foreground/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-foreground/20"
+        >
+          <Play className="h-3.5 w-3.5 fill-current" /> Review seller tutorial
+        </Link>
+      </div>
     </div>
     <div className="my-7 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
