@@ -14,7 +14,7 @@ export function Footer() {
       { name: "Deals", href: "/deals" },
     ],
     sell: [
-      { name: "Become a Seller", href: "/seller/apply" },
+      { name: "Become a Seller", href: "/seller-guide" },
       { name: "Seller Guide", href: "/seller-guide" },
       { name: "Seller Resources", href: "/seller-guide#seller-help" },
     ],

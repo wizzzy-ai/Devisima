@@ -187,7 +187,7 @@ export function Navbar() {
           { name: "Marketplace", href: "/marketplace" },
           { name: "Wishlist", href: "/wishlist" },
           { name: "Purchases", href: "/purchases" },
-          { name: "Become a Seller", href: "/seller/apply" },
+          { name: "Become a Seller", href: "/seller-guide" },
         ];
 
   const navIcons: Record<string, LucideIcon> = {

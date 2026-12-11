@@ -31,7 +31,7 @@ export function BecomeSellerCTA() {
           </div>
         </div>
         <Link
-          href="/seller/apply"
+          href="/seller-guide"
           className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground shadow-md transition hover:-translate-y-0.5 hover:bg-accent/90 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
         >
           Become a seller <ArrowUpRight className="h-4 w-4" />

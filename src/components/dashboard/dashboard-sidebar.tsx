@@ -65,7 +65,7 @@ export function DashboardSidebar({ user, isMobile = false, onClose }: DashboardS
           { name: "Store Settings", href: "/seller/settings", icon: Settings },
         ]
       : user.role === "USER"
-        ? [{ name: "Become a Seller", href: "/seller/apply", icon: Store }]
+        ? [{ name: "Become a Seller", href: "/seller-guide", icon: Store }]
         : [];
 
   const accountLinks = [

@@ -5,7 +5,7 @@ import { db } from "@/lib/db/prisma";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { SellerApplicationForm } from "@/components/seller/SellerApplicationForm";
 import { RejectedSellerApplication } from "@/components/seller/RejectedSellerApplication";
-import { Sparkles, ArrowUpRight, Clock, CheckCircle, CircleCheck, ClipboardCheck, Bell } from "lucide-react";
+import { Sparkles, ArrowUpRight, Clock, CheckCircle, CircleCheck, ClipboardCheck, Bell, Play } from "lucide-react";
 
 export default async function SellerApplyPage({ searchParams }: { searchParams: Promise<{ submitted?: string; draftDeleted?: string }> }) {
   const user = await requireAuth("/seller/apply");
@@ -198,9 +198,19 @@ export default async function SellerApplyPage({ searchParams }: { searchParams: 
           <p className="max-w-xl text-sm leading-6 text-primary-foreground/70 sm:text-base">
             Tell us about your store and the digital products you plan to offer. Every application is reviewed by the Devisima team.
           </p>
-          <Link href="/marketplace" className="inline-flex w-fit items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90">
-            Browse marketplace <ArrowUpRight className="h-4 w-4" />
-          </Link>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Link
+              href="/seller-guide"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-fit items-center gap-2 rounded-xl border border-primary-foreground/25 bg-primary-foreground/10 px-5 py-3 text-sm font-bold text-primary-foreground transition hover:bg-primary-foreground/15"
+            >
+              <Play className="h-4 w-4 fill-current" /> Watch seller tutorial
+            </Link>
+            <Link href="/marketplace" className="inline-flex w-fit items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90">
+              Browse marketplace <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </section>
 

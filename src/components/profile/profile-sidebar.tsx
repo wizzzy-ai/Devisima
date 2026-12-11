@@ -126,7 +126,7 @@ export function ProfileSidebar({ user, sellerApplicationStatus }: ProfileSidebar
                 </div>
               </div>
             ) : (
-              <NavLink href="/seller/apply" icon={PlusCircle}>Become a Seller</NavLink>
+              <NavLink href="/seller-guide" icon={PlusCircle}>Become a Seller</NavLink>
             )}
           </div>
         )}

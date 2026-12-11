@@ -37,7 +37,7 @@ export function SellerSection({ sellerApplicationStatus }: SellerSectionProps) {
           Turn your software into income by selling it on Devisima.
         </p>
         <Link
-          href="/seller/apply"
+          href="/seller-guide"
           className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
         >
           <PlusCircle className="w-4 h-4" />
@@ -57,7 +57,7 @@ export function SellerSection({ sellerApplicationStatus }: SellerSectionProps) {
         Turn your software into income by selling it on Devisima.
       </p>
       <Link
-        href="/seller/apply"
+        href="/seller-guide"
         className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
       >
         <PlusCircle className="w-4 h-4" />
