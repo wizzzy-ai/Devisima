@@ -33,7 +33,7 @@ export default function SellerGuidePage() {
             <h2 className="text-2xl font-semibold text-foreground">1. Apply to sell</h2>
             <ol className="mt-4 list-decimal space-y-3 pl-5 leading-7 text-muted-foreground">
               <li>Create and verify your Devisima account, then complete the seller application at <Link href="/seller/apply" className="font-semibold text-primary underline-offset-4 hover:underline">Apply to become a seller</Link>.</li>
-              <li>Describe your store and the digital products you plan to offer. Portfolio and technology details help reviewers understand your work.</li>
+              <li>Describe your store and the digital products you plan to offer. Select product types and technologies that accurately represent your work.</li>
               <li>Your application remains pending until reviewed. Devisima will notify you when a decision is made; if rejected, you can submit an updated application.</li>
             </ol>
             <p className="mt-4 text-sm leading-6 text-muted-foreground">

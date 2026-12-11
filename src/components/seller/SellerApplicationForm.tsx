@@ -239,16 +239,6 @@ export function SellerApplicationForm({ initialApplication, resubmission = false
       </fieldset>
 
       <div>
-        <label className="block text-sm font-semibold text-foreground">Portfolio URL <span className="font-normal text-muted-foreground">(optional)</span></label>
-        <input name="portfolioUrl" type="url" maxLength={2048} defaultValue={initialApplication?.portfolioUrl ?? ""} className={fieldClass} placeholder="https://yourportfolio.com" />
-      </div>
-
-      <div>
-        <label className="block text-sm font-semibold text-foreground">GitHub URL <span className="font-normal text-muted-foreground">(optional)</span></label>
-        <input name="githubUrl" type="url" maxLength={2048} defaultValue={initialApplication?.githubUrl ?? ""} className={fieldClass} placeholder="https://github.com/yourusername" />
-      </div>
-
-      <div>
         <label className="block text-sm font-semibold text-foreground">Why do you want to sell on Devisima? <span className="font-normal text-muted-foreground">(optional)</span></label>
         <textarea name="whyJoin" maxLength={1500} rows={3} defaultValue={initialApplication?.whyJoin ?? ""} className={fieldClass} placeholder="Tell us what motivates you to join our marketplace." />
       </div>
