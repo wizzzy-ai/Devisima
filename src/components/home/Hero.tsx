@@ -1,6 +1,7 @@
 import { ArrowRight, Search, Star } from "lucide-react";
 import Ferrofluid from "./Ferrofluid";
 import Lanyard from "@/components/Lanyard";
+import { HomeIntroductionVideoTrigger } from "@/components/home/HomeIntroductionVideo";
 
 export function Hero() {
   return (
@@ -48,6 +49,8 @@ export function Hero() {
               Search <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+
+          <HomeIntroductionVideoTrigger />
 
           <div className="hero-intro hero-intro-5 mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-[#617168]">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#344f42]"><Star className="h-4 w-4 fill-[#d9a92e] text-[#d9a92e]" /> Built for makers</span>

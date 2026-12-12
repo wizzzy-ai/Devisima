@@ -6,6 +6,7 @@ import "./globals.css";
 import { AuthSessionProvider } from "@/components/auth/SessionProvider";
 import { DevisimaAssistant } from "@/components/assistant/DevisimaAssistant";
 import { CookieConsent } from "@/components/cookies/cookie-consent";
+import { HomeIntroductionVideoPopup } from "@/components/home/HomeIntroductionVideo";
 import { getOptionalAppBaseUrl } from "@/lib/app-url";
 
 const inter = Inter({
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
+      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /><HomeIntroductionVideoPopup /></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
     </html>
   );
 }
