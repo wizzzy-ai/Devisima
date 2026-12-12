@@ -103,7 +103,7 @@ export default async function SellerSettingsPage() {
           id: seller.id,
           name: seller.name,
           email: seller.email,
-          emailVerified: seller.emailVerified as boolean | null,
+          emailVerified: Boolean(seller.emailVerified),
           image: seller.image,
           storeName: seller.storeName || undefined,
           description: seller.storeDescription || undefined,

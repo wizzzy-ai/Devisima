@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { RefundStatus } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
@@ -156,12 +157,17 @@ export async function POST(
 
   const result = await db.$transaction(async (tx) => {
     const previousStatus = refund.status;
-    const newStatus = payload.data.decision === "MORE_INFO_REQUIRED" ? "PENDING" : payload.data.decision;
+    const newStatus: RefundStatus =
+      payload.data.decision === "APPROVED"
+        ? RefundStatus.PENDING
+        : payload.data.decision === "REJECTED"
+          ? RefundStatus.FAILED
+          : RefundStatus.PENDING;
 
     const updated = await tx.refund.update({
       where: { id: refundId },
       data: {
-        status: newStatus as any,
+        status: newStatus,
         adminDecision: payload.data.decision,
         adminEvidence: payload.data.evidence as any,
         reviewedById: admin.id,

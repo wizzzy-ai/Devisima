@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
-import { finalizePrivateAssetUpload, isDirectPrivateUploadEnabled, PrivateAssetInputError, removePrivateAsset, savePrivateAsset } from "@/lib/products/private-storage";
+import { finalizePrivateAssetUpload, hashPrivateAsset, isDirectPrivateUploadEnabled, PrivateAssetInputError, removePrivateAsset, savePrivateAsset } from "@/lib/products/private-storage";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 type Context = { params: Promise<{ id: string }> };
 const finalizeSchema = z.object({
@@ -15,6 +16,7 @@ const finalizeSchema = z.object({
 });
 class AssetLimitError extends Error {}
 class ProductStatusChangedError extends Error {}
+class DuplicateAssetError extends Error {}
 
 export async function POST(request: Request, { params }: Context) {
   const access = await getSellerApiUser();
@@ -42,14 +44,20 @@ export async function POST(request: Request, { params }: Context) {
   if ((kind !== "IMAGE" && kind !== "FILE") || (!directFinalize && !(file instanceof File))) {
     return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
   }
-  if (kind !== "IMAGE") return NextResponse.json({ message: "ZIP files are uploaded to Neon in chunks." }, { status: 400 });
+  if (kind === "FILE" && product.status === "DRAFT") {
+    return NextResponse.json({ message: "Draft ZIPs are not stored. Submit your product with the ZIP selected to upload it." }, { status: 409 });
+  }
   const count = await db.productAsset.count({ where: { productId: id, kind } });
-  if (count >= 8) return NextResponse.json({ message: "A product can have up to 8 images." }, { status: 400 });
+  const maximumCount = kind === "IMAGE" ? 8 : 5;
+  if (count >= maximumCount) {
+    return NextResponse.json({ message: kind === "IMAGE" ? "A product can have up to 8 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
+  }
 
   const limit = await checkRateLimit("assetUpload", access.user.id);
   if (!limit.allowed) return NextResponse.json({ message: "Too many uploads. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
 
   let stored: Awaited<ReturnType<typeof savePrivateAsset>>;
+  let contentHash: string | null = null;
   try {
     if (directFinalize && parsed?.success) {
       stored = await finalizePrivateAssetUpload(parsed.data.uploadToken, { userId: access.user.id, resourceId: id, kind });
@@ -65,6 +73,15 @@ export async function POST(request: Request, { params }: Context) {
     console.error("Private product upload finalization failed", error);
     return NextResponse.json({ message: "The upload could not be verified. Please try again." }, { status: 503 });
   }
+  if (kind === "FILE") {
+    try {
+      contentHash = await hashPrivateAsset(stored.storageKey);
+    } catch (error) {
+      await removePrivateAsset(stored.storageKey).catch((cleanupError) => console.error("Failed to remove product file after checksum failure", cleanupError));
+      console.error("Private product file checksum failed", error);
+      return NextResponse.json({ message: "The uploaded file could not be verified. Please try again." }, { status: 503 });
+    }
+  }
   try {
     const asset = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${id} FOR UPDATE`;
@@ -74,6 +91,20 @@ export async function POST(request: Request, { params }: Context) {
       }
       const currentAssetCount = await tx.productAsset.count({ where: { productId: id, kind } });
       if (currentAssetCount >= (kind === "IMAGE" ? 8 : 5)) throw new AssetLimitError();
+      if (kind === "FILE") {
+        const fileHash = contentHash;
+        if (!fileHash) throw new Error("The product file checksum could not be calculated.");
+        const duplicateByHash = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "ProductAsset"
+          WHERE "productId" = ${id} AND "kind" = 'FILE' AND "contentHash" = ${fileHash}
+          LIMIT 1
+        `;
+        const duplicateByName = await tx.productAsset.findFirst({
+          where: { productId: id, kind: "FILE", fileName: stored.fileName, sizeBytes: stored.sizeBytes },
+          select: { id: true },
+        });
+        if (duplicateByHash.length > 0 || duplicateByName) throw new DuplicateAssetError();
+      }
       if (kind === "IMAGE") {
         const alreadyHasCover = await tx.productAsset.count({ where: { productId: id, kind: "IMAGE", isCover: true } });
         const isCover = (directFinalize && parsed?.success ? parsed.data.isCover : form?.get("isCover") === "true") || alreadyHasCover === 0;
@@ -84,12 +115,27 @@ export async function POST(request: Request, { params }: Context) {
         return created;
       }
       const created = await tx.productAsset.create({ data: { productId: id, kind, ...stored } });
+      if (contentHash) {
+        await tx.$executeRaw`UPDATE "ProductAsset" SET "contentHash" = ${contentHash} WHERE "id" = ${created.id}`;
+      }
       if (currentProduct.status === "PUBLISHED") await tx.product.update({ where: { id }, data: { status: "PENDING_REVIEW", publishedAt: null } });
       return created;
     });
     return NextResponse.json({ asset: { id: asset.id, kind: asset.kind, fileName: asset.fileName, mimeType: asset.mimeType, sizeBytes: asset.sizeBytes, isCover: asset.isCover } }, { status: 201 });
   } catch (error) {
-    await removePrivateAsset(stored.storageKey).catch((cleanupError) => console.error("Failed to remove uncommitted product asset", cleanupError));
+    let cleanupFailed = false;
+    try {
+      await removePrivateAsset(stored.storageKey);
+    } catch (cleanupError) {
+      cleanupFailed = true;
+      console.error("Failed to remove uncommitted product asset", cleanupError);
+    }
+    if (cleanupFailed) {
+      return NextResponse.json({ message: "The asset could not be saved and its temporary storage object could not be removed. Please contact support before retrying." }, { status: 503 });
+    }
+    if (error instanceof DuplicateAssetError) {
+      return NextResponse.json({ message: "This product file is already attached. The duplicate was discarded." }, { status: 409 });
+    }
     if (error instanceof AssetLimitError) return NextResponse.json({ message: `A product can have up to ${kind === "IMAGE" ? "8 images" : "5 private ZIP files"}.` }, { status: 400 });
     if (error instanceof ProductStatusChangedError) return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
     console.error("Product asset metadata save failed", error);

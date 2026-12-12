@@ -1,19 +1,24 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import type { PulseHeartProps } from '@/components/PulseHeart';
 
 import './PulseHeart.css';
 
 const OUT = 0.4;
 
-const back = (k, c) => {
+type Roll = { a: string; b: string; at: number; up: boolean };
+type Cell = { ch: string } | { top: string; bottom: string };
+type Displayed = { liked: boolean; count: number };
+
+const back = (k: number, c: number) => {
   const u = k - 1;
   return 1 + (c + 1) * u ** 3 + c * u ** 2;
 };
 
-const swellOf = (t, c) => (t <= 0 ? 0 : t < OUT ? 1 - (1 - t / OUT) ** 3 : 1 - back((t - OUT) / (1 - OUT), c));
+const swellOf = (t: number, c: number) => (t <= 0 ? 0 : t < OUT ? 1 - (1 - t / OUT) ** 3 : 1 - back((t - OUT) / (1 - OUT), c));
 
-const format = n => new Intl.NumberFormat().format(n);
+const format = (n: number) => new Intl.NumberFormat().format(n);
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -46,24 +51,24 @@ export default function PulseHeart({
   disabled = false,
   label = 'Like',
   className = ''
-}) {
+}: PulseHeartProps) {
   const controlled = likedProp !== undefined;
   const [inner, setInner] = useState(defaultLiked);
   const [total, setTotal] = useState(count);
-  const liked = controlled ? likedProp : inner;
-  const [shown, setShown] = useState({ liked, count });
-  const [roll, setRoll] = useState(null);
+  const liked = controlled ? Boolean(likedProp) : inner;
+  const [shown, setShown] = useState<Displayed>({ liked, count });
+  const [roll, setRoll] = useState<Roll | null>(null);
 
-  const rootRef = useRef(null);
-  const pillRef = useRef(null);
-  const heartRef = useRef(null);
-  const glyphRef = useRef(null);
-  const rollRef = useRef(null);
-  const raf = useRef(0);
-  const rollTimer = useRef(0);
+  const rootRef = useRef<HTMLButtonElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const heartRef = useRef<HTMLSpanElement>(null);
+  const glyphRef = useRef<SVGGElement>(null);
+  const rollRef = useRef<HTMLSpanElement>(null);
+  const raf = useRef<number>(0);
+  const rollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const viaPointer = useRef(false);
-  const shownRef = useRef(shown);
-  const logical = useRef({ liked, count: total });
+  const shownRef = useRef<Displayed>(shown);
+  const logical = useRef<Displayed>({ liked, count: total });
   logical.current = { liked, count: total };
   const cfg = useRef({ duration, dotSize, overshoot, beat, rollDuration });
   cfg.current = { duration, dotSize, overshoot, beat, rollDuration };
@@ -104,7 +109,7 @@ export default function PulseHeart({
     []
   );
 
-  const startRoll = (from, to) => {
+  const startRoll = (from: number, to: number) => {
     if (from === to) return;
     const a = format(from);
     const b = format(to);
@@ -114,7 +119,7 @@ export default function PulseHeart({
     rollTimer.current = setTimeout(() => setRoll(null), cfg.current.rollDuration);
   };
 
-  const run = (nextLiked, nextCount) => {
+  const run = (nextLiked: boolean, nextCount: number) => {
     const root = rootRef.current;
     const heart = heartRef.current;
     const pill = pillRef.current;
@@ -124,7 +129,7 @@ export default function PulseHeart({
     let swapped = false;
     let prev = 0;
     const t0 = performance.now();
-    const tick = now => {
+    const tick = (now: number) => {
       const { duration: D, dotSize: dot, overshoot: c, beat: B } = cfg.current;
       const t = Math.min(1, (now - t0) / D);
       const step = prev ? now - prev : 1000 / 60;
@@ -159,7 +164,7 @@ export default function PulseHeart({
     raf.current = requestAnimationFrame(tick);
   };
 
-  const handlePointerDown = e => {
+  const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || disabled) return;
     viaPointer.current = true;
     if (!reducedMotion() && rootRef.current) rootRef.current.dataset.pressed = '';
@@ -174,7 +179,7 @@ export default function PulseHeart({
   const handleKeyDown = () => {
     viaPointer.current = false;
   };
-  const handleClick = e => {
+  const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (disabled || raf.current) return;
     const pointer = viaPointer.current && e.detail !== 0;
     viaPointer.current = false;
@@ -188,7 +193,7 @@ export default function PulseHeart({
   };
 
   const text = format(shown.count);
-  const cells = roll
+  const cells: Cell[] = roll
     ? roll.at === -1
       ? [{ top: roll.up ? roll.a : roll.b, bottom: roll.up ? roll.b : roll.a }]
       : [...roll.b].map((ch, i) =>
@@ -215,7 +220,7 @@ export default function PulseHeart({
         '--ph-text': textColor,
         '--ph-roll': `${rollDuration}ms`,
         '--ph-stroke': `${(1.5 * size) / 24}px`
-      }}
+      } as CSSProperties}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}

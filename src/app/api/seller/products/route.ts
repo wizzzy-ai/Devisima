@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
 import { getProductDraftError, productDraftSchema } from "@/lib/products/validation";
+import { findDuplicateProductTitle } from "@/lib/products/find-duplicate-title";
 import { randomUUID } from "node:crypto";
 
 const nullable = (value: string | undefined) => value?.trim() || null;
@@ -37,6 +38,13 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ message: getProductDraftError(parsed.error) }, { status: 400 });
   const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true } });
   if (!category) return NextResponse.json({ message: "Choose an active category." }, { status: 400 });
+  const duplicate = await findDuplicateProductTitle({ sellerId: access.user.id, title: parsed.data.title });
+  if (duplicate) {
+    return NextResponse.json({
+      message: `You already have a listing named "${duplicate.title}". Open that listing to continue instead of creating it again.`,
+      existingProductId: duplicate.id,
+    }, { status: 409 });
+  }
   const product = await db.product.create({
     data: {
       title: parsed.data.title,

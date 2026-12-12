@@ -7,6 +7,7 @@ import type { Product, ProductAsset } from "@prisma/client";
 import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck, Play } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
+import { productDraftRetentionDays } from "@/lib/products/draft-retention";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
 
 type Category = { id: string; name: string };
@@ -19,6 +20,7 @@ type Values = {
   technologies: string; features: string; tags: string; requirements: string; demoUrl: string; githubUrl: string;
   videoUrl: string; documentationUrl: string; version: string; changelog: string; supportPeriod: string; supportInformation: string;
 };
+const productEditorSteps = ["Basics", "Details", "Media", "Pricing", "Files", "Version & support", "Review"];
 
 function isPreviewableUrl(value: string) {
   try {
@@ -29,17 +31,43 @@ function isPreviewableUrl(value: string) {
   }
 }
 
-export function ProductEditor({ categories, product }: { categories: Category[]; product?: EditableProduct }) {
+function uploadWithProgress(
+  url: string,
+  method: "POST" | "PUT",
+  body: File | FormData,
+  headers: Record<string, string>,
+  onProgress: (percentage: number) => void,
+) {
+  return new Promise<XMLHttpRequest>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open(method, url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    });
+    request.addEventListener("load", () => resolve(request));
+    request.addEventListener("error", () => reject(new Error("The file upload connection failed.")));
+    request.addEventListener("abort", () => reject(new Error("The file upload was cancelled.")));
+    request.send(body);
+  });
+}
+
+export function ProductEditor({ categories, product, initialStep = 0 }: { categories: Category[]; product?: EditableProduct; initialStep?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [zipUploadProgress, setZipUploadProgress] = useState<ZipUploadProgress | null>(null);
   const [pendingReview, setPendingReview] = useState(product?.status === "PENDING_REVIEW");
+  const [productStatus, setProductStatus] = useState<Product["status"]>(product?.status || "DRAFT");
+  const productStatusRef = useRef<Product["status"]>(product?.status || "DRAFT");
   const [id, setId] = useState(product?.id || "");
+  const [duplicateProductId, setDuplicateProductId] = useState<string | null>(null);
   const [assets, setAssets] = useState<AssetItem[]>(product?.assets || []);
+  const [pendingProductFiles, setPendingProductFiles] = useState<File[]>([]);
   const [previewDemoUrl, setPreviewDemoUrl] = useState(product?.demoUrl || "");
   const previewUpdateTimeout = useRef<number | null>(null);
-  const [step, setStep] = useState(0);
+  const saveInFlight = useRef<Promise<string | null> | null>(null);
+  const [step, setStep] = useState(Math.min(Math.max(initialStep, 0), productEditorSteps.length - 1));
   const [values, setValues] = useState<Values>({
     title: product?.title || "", shortDescription: product?.shortDescription || "", description: product?.description || "",
     categoryId: product?.categoryId || categories[0]?.id || "", productType: product?.productType || "TEMPLATE", price: product?.price || 0,
@@ -80,7 +108,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
       {hint && <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">{hint}</span>}
     </label>
   );
-  const steps = ["Basics", "Details", "Media", "Pricing", "Files", "Version & support", "Review"];
+  const steps = productEditorSteps;
   const stepDetails = [
     { eyebrow: "Product foundation", title: "Introduce your product", description: "Start with the details buyers need to understand what you’re offering." },
     { eyebrow: "Product information", title: "Show what it can do", description: "Describe the technology, features, and requirements clearly." },
@@ -91,136 +119,167 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     { eyebrow: "Final check", title: "Review your listing", description: "Make sure everything looks right before sending it to our review team." },
   ];
 
-  async function save() {
-    setBusy(true); setMessage("");
+  async function save(navigateAfterCreate = true) {
+    if (saveInFlight.current) return saveInFlight.current;
+    const saveTask = (async () => {
+      setBusy(true); setMessage(""); setDuplicateProductId(null);
+      try {
+        const payload = { ...values, compareAtPrice: values.compareAtPrice === "" ? null : Number(values.compareAtPrice), technologies: values.technologies.split(",").map((x) => x.trim()).filter(Boolean), features: parseProductListText(values.features), tags: values.tags.split(",").map((x) => x.trim()).filter(Boolean), requirements: parseProductListText(values.requirements) };
+        const response = await fetch(id ? `/api/seller/products/${id}` : "/api/seller/products", { method: id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        const data = await response.json() as { message?: string; status?: Product["status"]; product?: { id?: string; status?: Product["status"] }; existingProductId?: string };
+        if (!response.ok) {
+          setDuplicateProductId(typeof data.existingProductId === "string" ? data.existingProductId : null);
+          throw new Error(data.message || "Product could not be saved.");
+        }
+        const savedId = id || data.product?.id;
+        if (!savedId) throw new Error("The product was saved, but its listing ID was missing. Refresh to check your products.");
+        setPendingReview(false);
+        const savedStatus = data.status || data.product?.status || (!id ? "DRAFT" : productStatusRef.current);
+        productStatusRef.current = savedStatus;
+        setProductStatus(savedStatus);
+        setId(savedId); setMessage(data.message || "Draft saved.");
+        if (!id && navigateAfterCreate) router.replace(`/seller/products/${savedId}/edit?step=${step}`, { scroll: false });
+        return savedId;
+      } catch (error) { setMessage(error instanceof Error ? error.message : "Product could not be saved."); return null; }
+      finally { setBusy(false); }
+    })();
+    saveInFlight.current = saveTask;
     try {
-      const payload = { ...values, compareAtPrice: values.compareAtPrice === "" ? null : Number(values.compareAtPrice), technologies: values.technologies.split(",").map((x) => x.trim()).filter(Boolean), features: parseProductListText(values.features), tags: values.tags.split(",").map((x) => x.trim()).filter(Boolean), requirements: parseProductListText(values.requirements) };
-      const response = await fetch(id ? `/api/seller/products/${id}` : "/api/seller/products", { method: id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Product could not be saved.");
-      const savedId = id || data.product.id;
-      setPendingReview(false);
-      setId(savedId); setMessage(data.message || "Draft saved.");
-      if (!id) router.replace(`/seller/products/${savedId}/edit`);
-      return savedId;
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Product could not be saved."); return null; }
-    finally { setBusy(false); }
+      return await saveTask;
+    } finally {
+      if (saveInFlight.current === saveTask) saveInFlight.current = null;
+    }
+  }
+  async function removeDraftFiles(productId: string) {
+    const response = await fetch(`/api/seller/products/${productId}/assets/draft-files`, { method: "DELETE" });
+    const data = await response.json() as { message?: string; deletedCount?: number };
+    if (!response.ok) throw new Error(data.message || "Could not remove ZIP files from this draft.");
+    setAssets((old) => old.filter((asset) => asset.kind !== "FILE"));
+    setZipUploadProgress(null);
+    return data.deletedCount || 0;
+  }
+  async function saveDraft() {
+    const isNewProduct = !id;
+    const productId = await save(false);
+    if (!productId) return;
+    setBusy(true);
+    try {
+      if (productStatusRef.current === "DRAFT") await removeDraftFiles(productId);
+      setPendingProductFiles([]);
+      setZipUploadProgress(null);
+      setMessage(`Draft saved. It will be deleted if it is not submitted within ${productDraftRetentionDays} days. Your ZIP was not saved; choose it again when you submit.`);
+      if (isNewProduct) router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The draft was saved, but its ZIP could not be removed.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function upload(kind: "IMAGE" | "FILE", file?: File) {
     if (!file) return;
-    if (kind === "FILE" && file.size > productZipMaxBytes) {
-      setMessage("Product ZIP files must be 200 MB or smaller.");
-      return;
-    }
-    const productId = id || (await save()) || "";
-    if (!productId) return;
-    setBusy(true); setMessage("");
     if (kind === "FILE") {
-      setZipUploadProgress({ fileName: file.name, percentage: 0, phase: "uploading" });
-    }
-    let uploadId: string | null = null;
-    try {
-      if (kind === "FILE") {
-        const basePath = `/api/seller/products/${productId}/assets/uploads`;
-        const sessionResponse = await fetch(basePath, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, sizeBytes: file.size }),
-        });
-        const session = await sessionResponse.json() as {
-          uploadId?: unknown;
-          chunkSize?: unknown;
-          chunkCount?: unknown;
-          message?: string;
-        };
-        if (!sessionResponse.ok) throw new Error(session.message || "ZIP upload could not be started.");
-        if (
-          typeof session.uploadId !== "string" ||
-          typeof session.chunkSize !== "number" ||
-          !Number.isSafeInteger(session.chunkSize) ||
-          typeof session.chunkCount !== "number" ||
-          !Number.isSafeInteger(session.chunkCount)
-        ) {
-          throw new Error("The server returned an invalid ZIP upload session.");
-        }
-        uploadId = session.uploadId;
-        const chunkSize = session.chunkSize;
-        const chunkCount = session.chunkCount;
-
-        for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex += 1) {
-          const start = chunkIndex * chunkSize;
-          const chunk = file.slice(start, Math.min(start + chunkSize, file.size));
-          const chunkResponse = await fetch(`${basePath}/${uploadId}/chunks/${chunkIndex}`, {
-            method: "PUT",
-            headers: { "content-type": "application/octet-stream" },
-            body: chunk,
-          });
-          const chunkResult = await chunkResponse.json() as { message?: string };
-          if (!chunkResponse.ok) throw new Error(chunkResult.message || "A ZIP upload chunk failed.");
-          const bytesSent = Math.min(file.size, start + chunk.size);
-          setZipUploadProgress({
-            fileName: file.name,
-            percentage: Math.round((bytesSent / file.size) * 100),
-            phase: "uploading",
-          });
-        }
-
-        setZipUploadProgress({ fileName: file.name, percentage: 100, phase: "finalizing" });
-        const completeResponse = await fetch(`${basePath}/${uploadId}/complete`, { method: "POST" });
-        const completeResult = await completeResponse.json() as { asset?: AssetItem; message?: string };
-        const uploadedAsset = completeResult.asset;
-        if (!completeResponse.ok || !uploadedAsset) {
-          throw new Error(completeResult.message || "ZIP upload could not be completed.");
-        }
-        uploadId = null;
-        setAssets((old) => [...old, uploadedAsset]);
-        setZipUploadProgress({ fileName: file.name, percentage: 100, phase: "complete" });
-        setMessage("");
-        router.refresh();
+      if (!file.size) {
+        setMessage("The selected ZIP is empty.");
         return;
       }
-
+      if (file.size > productZipMaxBytes) {
+        setMessage("Product ZIP files must be 200 MB or smaller.");
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith(".zip")) {
+        setMessage("Choose a .zip product file.");
+        return;
+      }
+      const currentFileCount = (productStatusRef.current === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length;
+      if (currentFileCount >= 5) {
+        setMessage("A product can have up to 5 private ZIP files.");
+        return;
+      }
+      if (pendingProductFiles.some((pendingFile) => pendingFile.name === file.name && pendingFile.size === file.size)) {
+        setMessage("This ZIP is already selected. Choose a different file or remove the selected copy first.");
+        return;
+      }
+      setPendingProductFiles((old) => [...old, file]);
+      setZipUploadProgress(null);
+      setMessage(`${file.name} is ready. It will only be uploaded when you submit for review.`);
+      return;
+    }
+    const isNewProduct = !id;
+    const productId = id || (await save(false)) || "";
+    if (!productId) return;
+    setBusy(true); setMessage("");
+    let uploadSucceeded = false;
+    try {
+      if (productStatusRef.current === "DRAFT") await removeDraftFiles(productId);
       const planResponse = await fetch(`/api/seller/products/${productId}/assets/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind, fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
       });
-      const plan = await planResponse.json();
+      const plan = await planResponse.json() as {
+        mode?: "direct" | "local";
+        uploadUrl?: string;
+        uploadToken?: string;
+        headers?: Record<string, string>;
+        message?: string;
+      };
       if (!planResponse.ok) throw new Error(plan.message || "Upload could not be authorized.");
-      let response: Response;
+      let uploadedAsset: AssetItem | undefined;
       if (plan.mode === "direct") {
-        const uploadResponse = await fetch(plan.uploadUrl, { method: "PUT", headers: plan.headers, body: file });
-        if (!uploadResponse.ok) throw new Error("The file could not be uploaded to private storage.");
-        response = await fetch(`/api/seller/products/${productId}/assets`, {
+        if (!plan.uploadUrl || !plan.uploadToken) throw new Error("The server returned an invalid private upload plan.");
+        const uploadResponse = await uploadWithProgress(plan.uploadUrl, "PUT", file, plan.headers || {}, () => {});
+        if (uploadResponse.status < 200 || uploadResponse.status >= 300) throw new Error("The file could not be uploaded to private storage.");
+        const response = await fetch(`/api/seller/products/${productId}/assets`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ uploadToken: plan.uploadToken, kind }),
+          body: JSON.stringify({ uploadToken: plan.uploadToken, kind: "IMAGE" }),
         });
+        const result = await response.json() as { asset?: AssetItem; message?: string };
+        if (!response.ok || !result.asset) throw new Error(result.message || "Upload could not be finalized.");
+        uploadedAsset = result.asset;
       } else {
-        const form = new FormData(); form.set("kind", kind); form.set("file", file);
-        response = await fetch(`/api/seller/products/${productId}/assets`, { method: "POST", body: form });
-      }
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Upload failed.");
-      setAssets((old) => [...old.map((asset) => kind === "IMAGE" && data.asset.isCover ? { ...asset, isCover: false } : asset), data.asset]);
-      setMessage(`${data.asset.fileName} uploaded.`); router.refresh();
-    } catch (error) {
-      if (kind === "FILE") setZipUploadProgress(null);
-      if (uploadId) {
-        try {
-          await fetch(`/api/seller/products/${productId}/assets/uploads/${uploadId}`, { method: "DELETE" });
-        } catch (cleanupError) {
-          console.error("Failed to clean up an incomplete ZIP upload", cleanupError);
+        if (plan.mode !== "local") throw new Error("The server returned an invalid upload plan.");
+        const form = new FormData();
+        form.set("kind", "IMAGE");
+        form.set("file", file);
+        const response = await uploadWithProgress(
+          `/api/seller/products/${productId}/assets`,
+          "POST",
+          form,
+          {},
+          () => {},
+        );
+        const result = JSON.parse(response.responseText) as { asset?: AssetItem; message?: string };
+        if (response.status < 200 || response.status >= 300 || !result.asset) {
+          throw new Error(result.message || "Upload failed.");
         }
+        uploadedAsset = result.asset;
       }
+      if (!uploadedAsset) throw new Error("The uploaded file could not be verified.");
+      setAssets((old) => [...old.map((asset) => uploadedAsset.isCover ? { ...asset, isCover: false } : asset), uploadedAsset]);
+      setMessage(`${uploadedAsset.fileName} uploaded.`);
+      uploadSucceeded = true;
+      router.refresh();
+    } catch (error) {
       setMessage(error instanceof Error ? error.message : "Upload failed.");
     }
-    finally { setBusy(false); }
+    finally {
+      setBusy(false);
+      if (isNewProduct && uploadSucceeded) {
+        router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
+      }
+    }
   }
   async function removeAsset(asset: AssetItem) {
     if (!id || !window.confirm(`Remove ${asset.fileName}?`)) return;
     setBusy(true); setMessage("");
     try {
+      if (asset.kind === "FILE" && productStatusRef.current === "DRAFT") {
+        await removeDraftFiles(id);
+        setMessage("The saved ZIP was removed from your draft. Select it again when you submit.");
+        router.refresh();
+        return;
+      }
       const response = await fetch(`/api/seller/products/${id}/assets/${asset.id}`, { method: "DELETE" }); const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not remove file.");
       setAssets((old) => old.filter((item) => item.id !== asset.id));
@@ -240,10 +299,92 @@ export function ProductEditor({ categories, product }: { categories: Category[];
     finally { setBusy(false); }
   }
   async function submit() {
-    const productId = await save(); if (!productId) return;
+    const isNewProduct = !id;
+    const filesToSubmit = [...pendingProductFiles];
+    const productId = await save(false); if (!productId) return;
     setBusy(true); setMessage("");
-    try { const response = await fetch(`/api/seller/products/${productId}/submit`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.message || "Submission failed."); setPendingReview(true); setMessage(data.message); router.refresh(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Submission failed."); }
+    try {
+      if (productStatusRef.current === "DRAFT") {
+        await removeDraftFiles(productId);
+        if (!filesToSubmit.length) {
+          setMessage("Draft ZIPs are not stored. Choose your ZIP again before submitting for review.");
+          return;
+        }
+      }
+
+      let response: Response;
+      if (filesToSubmit.length) {
+        async function createUploadPlan(file: File) {
+          const planResponse = await fetch(`/api/seller/products/${productId}/assets/upload-url`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ kind: "FILE", fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
+          });
+          const plan = await planResponse.json() as {
+            mode?: "direct" | "local";
+            uploadUrl?: string;
+            uploadToken?: string;
+            headers?: Record<string, string>;
+            message?: string;
+          };
+          if (!planResponse.ok) throw new Error(plan.message || "ZIP upload could not be authorized.");
+          return plan;
+        }
+
+        const firstPlan = await createUploadPlan(filesToSubmit[0]);
+        if (firstPlan.mode === "direct") {
+          const uploadTokens: string[] = [];
+          for (const [index, file] of filesToSubmit.entries()) {
+            const plan = index === 0 ? firstPlan : await createUploadPlan(file);
+            if (plan.mode !== "direct" || !plan.uploadUrl || !plan.uploadToken) {
+              throw new Error("The server returned an invalid private upload plan.");
+            }
+            setZipUploadProgress({ fileName: file.name, percentage: 0, phase: "uploading" });
+            const uploadResponse = await uploadWithProgress(
+              plan.uploadUrl,
+              "PUT",
+              file,
+              plan.headers || {},
+              (percentage) => setZipUploadProgress({ fileName: file.name, percentage, phase: "uploading" }),
+            );
+            if (uploadResponse.status < 200 || uploadResponse.status >= 300) throw new Error(`The ZIP "${file.name}" could not be uploaded to private storage.`);
+            uploadTokens.push(plan.uploadToken);
+          }
+          const lastFile = filesToSubmit[filesToSubmit.length - 1];
+          setZipUploadProgress({ fileName: lastFile.name, percentage: 100, phase: "finalizing" });
+          response = await fetch(`/api/seller/products/${productId}/submit`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ uploadTokens }),
+          });
+        } else if (firstPlan.mode === "local") {
+          const form = new FormData();
+          for (const file of filesToSubmit) form.append("files", file);
+          response = await fetch(`/api/seller/products/${productId}/submit`, { method: "POST", body: form });
+        } else {
+          throw new Error("The server returned an invalid upload plan.");
+        }
+      } else {
+        response = await fetch(`/api/seller/products/${productId}/submit`, { method: "POST" });
+      }
+
+      const data = await response.json() as { message?: string; assets?: AssetItem[] };
+      if (!response.ok) throw new Error(data.message || "Submission failed.");
+      const submittedAssets = data.assets || [];
+      if (submittedAssets.length) setAssets((old) => [...old, ...submittedAssets]);
+      setPendingProductFiles([]);
+      setPendingReview(true);
+      productStatusRef.current = "PENDING_REVIEW";
+      setProductStatus("PENDING_REVIEW");
+      setZipUploadProgress(filesToSubmit.length ? { fileName: filesToSubmit[filesToSubmit.length - 1].name, percentage: 100, phase: "complete" } : null);
+      setMessage(data.message || "Your product has been submitted for review.");
+      router.refresh();
+      if (isNewProduct) router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
+    }
+    catch (error) {
+      setZipUploadProgress(null);
+      setMessage(error instanceof Error ? error.message : "Submission failed.");
+    }
     finally { setBusy(false); }
   }
 
@@ -390,6 +531,17 @@ export function ProductEditor({ categories, product }: { categories: Category[];
         </Link>
       </div>
     </div>
+    {productStatus === "DRAFT" && (
+      <div role="note" className="my-5 flex items-start gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4 text-foreground sm:p-5">
+        <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <div>
+          <p className="text-sm font-bold">Drafts expire after {productDraftRetentionDays} days</p>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            If you don’t submit for review, your saved product details will be deleted {productDraftRetentionDays} days after your last save. ZIP files are never kept with drafts; select your ZIP again when you’re ready to submit.
+          </p>
+        </div>
+      </div>
+    )}
     <div className="my-7 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
@@ -587,7 +739,9 @@ export function ProductEditor({ categories, product }: { categories: Category[];
           <div className="space-y-5">
             <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
               <p className="text-sm font-semibold text-foreground">Private product ZIP</p>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">Upload the files buyers receive after a valid purchase. ZIPs are stored privately in Neon and are never exposed as public file links.</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                ZIPs are uploaded to private storage only when you submit for review. Saving a draft keeps product details only, so you’ll need to select the ZIP again when you’re ready to submit.
+              </p>
               <label className="mt-4 block rounded-xl border border-dashed border-border bg-card p-4 text-sm font-semibold text-foreground">
                 Choose a ZIP file <span className="font-normal text-muted-foreground">(up to 200 MB)</span>
                 <input
@@ -595,7 +749,11 @@ export function ProductEditor({ categories, product }: { categories: Category[];
                   type="file"
                   accept=".zip,application/zip"
                   disabled={busy}
-                  onChange={(event) => void upload("FILE", event.target.files?.[0])}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    void upload("FILE", file);
+                  }}
                 />
               </label>
             </div>
@@ -614,7 +772,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
                       {zipUploadProgress.phase === "complete"
                         ? "Upload complete"
                         : zipUploadProgress.phase === "finalizing"
-                          ? "Saving your ZIP"
+                          ? "Verifying your ZIP"
                           : "Uploading your ZIP"}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{zipUploadProgress.fileName}</p>
@@ -637,9 +795,9 @@ export function ProductEditor({ categories, product }: { categories: Category[];
                 </div>
                 <p role="status" aria-live="polite" className="mt-2 text-xs leading-5 text-muted-foreground">
                   {zipUploadProgress.phase === "complete"
-                    ? "Your ZIP is saved and attached to this product."
+                    ? "Your ZIP is privately stored and attached to this product."
                     : zipUploadProgress.phase === "finalizing"
-                      ? "All parts are uploaded. We’re checking and saving your ZIP in Neon."
+                      ? "The upload is complete. We’re verifying your ZIP before attaching it to the submission."
                       : "Your ZIP is being sent securely. You can stay on this page while it uploads."}
                 </p>
               </div>
@@ -647,25 +805,40 @@ export function ProductEditor({ categories, product }: { categories: Category[];
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Uploaded files</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Up to five private ZIP files can be attached to a product.</p>
+                <h3 className="text-sm font-semibold text-foreground">ZIPs for this product</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Up to five private ZIP files can be submitted with a product.</p>
                 </div>
-                <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">{assets.filter((asset) => asset.kind === "FILE").length} / 5</span>
+              <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
+              {(productStatus === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length} / 5
+                </span>
               </div>
-              {assets.some((asset) => asset.kind === "FILE") ? (
+                {pendingProductFiles.length > 0 || assets.some((asset) => asset.kind === "FILE") ? (
                 <ul className="mt-4 space-y-2">
+                {pendingProductFiles.map((file) => (
+                  <li key={`${file.name}-${file.size}-${file.lastModified}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-3">
+                    <PackageCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-foreground">{file.name}</span>
+                      <span className="block text-xs text-muted-foreground">Selected in this browser · uploads only when submitted</span>
+                    </span>
+                  <button type="button" disabled={busy} onClick={() => setPendingProductFiles((old) => old.filter((item) => item !== file))} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
+                  </li>
+                ))}
                   {assets.filter((asset) => asset.kind === "FILE").map((asset) => (
                     <li key={asset.id} className="flex min-w-0 items-center gap-3 rounded-xl bg-muted/60 p-3">
                       <PackageCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{asset.fileName}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">{asset.fileName}</span>
+                      {productStatus === "DRAFT" && <span className="block text-xs text-muted-foreground">Older draft upload · will be removed before submission</span>}
+                    </span>
                       <button type="button" disabled={busy} onClick={() => void removeAsset(asset)} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <div className="mt-4 rounded-xl border border-dashed border-border px-4 py-6 text-center">
-                  <p className="text-sm font-medium text-foreground">No ZIP uploaded yet</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Your uploaded file will appear here when the upload finishes.</p>
+                <p className="text-sm font-medium text-foreground">No ZIP selected</p>
+                <p className="mt-1 text-xs text-muted-foreground">Choose the ZIP you’ll submit for review. It won’t upload while it’s a draft.</p>
                 </div>
               )}
             </div>
@@ -694,7 +867,7 @@ export function ProductEditor({ categories, product }: { categories: Category[];
 
         {step === 6 && (
           <div className="space-y-5">
-            <p className="text-sm leading-6 text-muted-foreground">Your product and private files will be sent to our team for review. The listing stays private until it’s approved.</p>
+            <p className="text-sm leading-6 text-muted-foreground">Your product details and selected ZIP will be sent to our team together when you submit. The listing stays private until it’s approved.</p>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div className="rounded-2xl border border-border bg-muted/20 p-4">
                 <dt className="text-xs font-medium text-muted-foreground">Product</dt>
@@ -718,7 +891,13 @@ export function ProductEditor({ categories, product }: { categories: Category[];
               </div>
               <div className="rounded-2xl border border-border bg-muted/20 p-4">
                 <dt className="text-xs font-medium text-muted-foreground">Private ZIP</dt>
-                <dd className="mt-1 font-semibold text-foreground">{assets.filter((asset) => asset.kind === "FILE").length || "Required"}</dd>
+                <dd className="mt-1 font-semibold text-foreground">
+                  {pendingProductFiles.length
+                    ? `${productStatus === "DRAFT" ? pendingProductFiles.length : assets.filter((asset) => asset.kind === "FILE").length + pendingProductFiles.length} ready to submit`
+                    : productStatus === "DRAFT" || !assets.some((asset) => asset.kind === "FILE")
+                      ? "Required — select before submitting"
+                      : `${assets.filter((asset) => asset.kind === "FILE").length} attached`}
+                </dd>
               </div>
             </dl>
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -739,12 +918,24 @@ export function ProductEditor({ categories, product }: { categories: Category[];
             ))}
           </div>
         )}
-        {message && <p role="status" className="rounded-xl border border-border bg-muted/60 p-4 text-sm leading-6 text-foreground">{message}</p>}
+        {message && (
+          <div role="status" className="rounded-xl border border-border bg-muted/60 p-4 text-sm leading-6 text-foreground">
+            <p>{message}</p>
+            {duplicateProductId && (
+              <Link
+                href={`/seller/products/${duplicateProductId}/edit`}
+                className="mt-2 inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Continue editing the existing listing <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+          </div>
+        )}
       <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5">
         <button
           type="button"
           disabled={busy}
-          onClick={() => void save()}
+          onClick={() => void saveDraft()}
           className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? "Saving / uploading…" : "Save draft"}

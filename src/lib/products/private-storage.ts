@@ -1,7 +1,8 @@
 import "server-only";
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hasZipSignature, productZipMaxBytes } from "@/lib/products/zip-upload";
@@ -95,7 +96,7 @@ export function detectImageMime(bytes: Uint8Array) {
   return null;
 }
 
-function sanitizeFileName(name: string, extension: string) {
+export function sanitizePrivateAssetFileName(name: string, extension: string) {
   return path.basename(name).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || `product.${extension}`;
 }
 
@@ -171,7 +172,7 @@ export async function createPrivateAssetUpload(input: {
     userId: input.userId,
     resourceId: input.resourceId,
     kind: input.kind,
-    fileName: sanitizeFileName(input.fileName, extension),
+    fileName: sanitizePrivateAssetFileName(input.fileName, extension),
     mimeType: input.mimeType,
     sizeBytes: input.sizeBytes,
     expiresAt: Date.now() + uploadExpirySeconds * 1000,
@@ -232,25 +233,25 @@ export async function finalizePrivateAssetUpload(
     storageKey,
     mimeType: detectedMime,
     sizeBytes: head.ContentLength,
-    fileName: sanitizeFileName(claims.fileName, extension),
+    fileName: sanitizePrivateAssetFileName(claims.fileName, extension),
   };
 }
 
 export async function savePrivateAsset(file: File, kind: AssetKind) {
-  if (!file.size) throw new Error("The selected file is empty.");
+  if (!file.size) throw new PrivateAssetInputError("The selected file is empty.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   let mimeType: string;
   let extension: string;
 
   if (kind === "IMAGE") {
-    if (file.size > maxImageBytes) throw new Error("Images must be 10 MB or smaller.");
+    if (file.size > maxImageBytes) throw new PrivateAssetInputError("Images must be 10 MB or smaller.");
     const detected = detectImageMime(bytes);
-    if (!detected) throw new Error("Upload a valid PNG, JPEG, WebP, or GIF image.");
+    if (!detected) throw new PrivateAssetInputError("Upload a valid PNG, JPEG, WebP, or GIF image.");
     extension = imageExtensions[detected];
     mimeType = detected;
   } else {
-    if (file.size > maxZipBytes) throw new Error("Product ZIP files must be 200 MB or smaller.");
-    if (!file.name.toLowerCase().endsWith(".zip") || !hasZipSignature(bytes)) throw new Error("Upload a valid .zip product file.");
+    if (file.size > maxZipBytes) throw new PrivateAssetInputError("Product ZIP files must be 200 MB or smaller.");
+    if (!file.name.toLowerCase().endsWith(".zip") || !hasZipSignature(bytes)) throw new PrivateAssetInputError("Upload a valid .zip product file.");
     extension = "zip";
     mimeType = "application/zip";
   }
@@ -269,7 +270,7 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
     await mkdir(storageRoot, { recursive: true });
     await writeFile(safeStoredPath(storageKey), bytes, { flag: "wx", mode: 0o600 });
   }
-  return { storageKey, mimeType, sizeBytes: file.size, fileName: sanitizeFileName(file.name, extension) };
+  return { storageKey, mimeType, sizeBytes: file.size, fileName: sanitizePrivateAssetFileName(file.name, extension) };
 }
 
 export async function readPrivateAsset(storageKey: string) {
@@ -289,6 +290,33 @@ export async function readProductAsset(asset: { storageKey: string | null; fileD
   if (asset.fileData !== null) return Buffer.isBuffer(asset.fileData) ? asset.fileData : Buffer.from(asset.fileData);
   if (!asset.storageKey) throw new Error("The product asset has no storage location.");
   return readPrivateAsset(asset.storageKey);
+}
+
+export async function hashPrivateAsset(storageKey: string) {
+  if (!validStoredKey.test(storageKey) || storageKey.startsWith("pending/")) {
+    throw new Error("Invalid private storage key.");
+  }
+  const hash = createHash("sha256");
+  const store = getS3Store();
+  if (store) {
+    const response = await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: storageKey }));
+    if (!response.Body) throw new Error("The private asset is unavailable.");
+    const reader = response.Body.transformToWebStream().getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        hash.update(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } else {
+    for await (const chunk of createReadStream(safeStoredPath(storageKey))) {
+      hash.update(chunk);
+    }
+  }
+  return hash.digest("hex");
 }
 
 export function streamProductAsset(bytes: Uint8Array) {

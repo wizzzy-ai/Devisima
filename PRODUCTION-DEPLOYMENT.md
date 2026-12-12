@@ -12,14 +12,14 @@ This repository is configured as a Next.js application and is suitable for Verce
 
 ## Platform and runtime
 
-- Vercel is the default deployment target; no `vercel.json` or custom output configuration is required. Do not add one unless a platform-specific requirement arises.
+- Vercel is the default deployment target. `vercel.json` schedules daily cleanup of expired seller product drafts.
 - Install: `npm ci`
 - Build: `npm run build` (regenerates Prisma Client from the current schema before compiling Next.js).
 - Framework output: Next.js `.next` output, managed by Vercel/Next.js.
 - Node.js: `>=20.9.0`, matching the installed Next.js 16 engine requirement.
 - Apply schema changes with `npm run db:deploy` (`prisma migrate deploy`). `npm run db:migrate` runs `prisma migrate dev` and is for development only.
 - Do not run `prisma migrate reset` against a shared, staging, or production database. Review migrations and take a provider backup before production schema changes.
-- There is no middleware, Server Actions directory, cron endpoint, or scheduled worker in the current source. Rate limits use PostgreSQL rows, so they are shared across application instances as long as all instances use the same database.
+- Rate limits use PostgreSQL rows, so they are shared across application instances as long as all instances use the same database.
 
 ## Environment variables
 
@@ -31,6 +31,7 @@ Configure values independently for local development, staging, and production. N
 | AUTH | `AUTH_URL` | Set to the same HTTPS origin as `NEXT_PUBLIC_APP_URL`. |
 | AUTH | `AUTH_SECRET` | Required, unique, high-entropy secret. Generate with a cryptographically secure random generator. |
 | AUTH | `AUTH_TRUST_HOST` | Set `true` only when requests arrive through a trusted proxy/platform ingress, such as Vercel. |
+| SECURITY | `CRON_SECRET` | Required high-entropy secret for the Vercel Cron request that removes expired seller product drafts. Vercel sends it as a bearer token; keep it server-side. |
 | DATABASE | `DATABASE_URL` | Required PostgreSQL connection string for the target environment. Restrict network access and use a least-privilege database account. |
 | EMAIL | `EMAIL_PROVIDER` | Set to `google-smtp` to send email through Gmail SMTP. |
 | EMAIL | `EMAIL_SMTP_USER` | Required Gmail account when `EMAIL_PROVIDER=google-smtp`. |
@@ -99,10 +100,12 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 
 ## Files and storage
 
-- Product images use the private Neon Object Storage bucket `product-assets`, declared in `neon.ts`. Run `neon deploy` to provision it and pull its `AWS_*` variables locally. Vercel integrations do not add Object Storage variables automatically, so add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION` to the Vercel Production environment, then redeploy. In development without cloud storage variables, images use `PRIVATE_PRODUCT_STORAGE_DIR`. ZIP file bytes and profile photos are stored in PostgreSQL.
+- Product images and ZIP files use the private Neon Object Storage bucket `product-assets`, declared in `neon.ts`. Run `neon deploy` to provision it and pull its `AWS_*` variables locally. Vercel integrations do not add Object Storage variables automatically, so add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION` to the Vercel Production environment, then redeploy. New product uploads store only storage keys and metadata in PostgreSQL; existing legacy product files stored in PostgreSQL remain readable. In development without cloud storage variables, product images and ZIP files use `PRIVATE_PRODUCT_STORAGE_DIR`. Profile photos remain stored in PostgreSQL.
+- Seller drafts save product details only. ZIPs are held in browser memory and uploaded only during the review submission; if the draft is reopened, the seller must select the ZIP again. Drafts expire 30 days after their last save. The daily Vercel Cron at 02:00 UTC deletes expired draft records and their private-storage objects; deletion may occur up to 24 hours after the 30-day cutoff. Set `CRON_SECRET` in Vercel so the scheduler can authenticate. Older drafts with previously attached ZIPs have those files removed when saved or submitted, and are also removed with expired drafts.
+- Migration `20261212000600_remove_product_asset_upload_chunks` removes unfinished chunked uploads and their database bytes; completed legacy product files remain readable.
 - The bucket is never public. Browser uploads use five-minute presigned `PUT` URLs; a server-side finalize request checks the signed upload claims, object size, and file signature before moving the object from `pending/` to its permanent key and writing database metadata. Unfinalized objects must expire automatically.
-- Product image uploads bypass Vercel's function request-body limit with direct bucket uploads. ZIP uploads are sent in 4 MB chunks, assembled and verified server-side, then saved as binary data in PostgreSQL. This supports ZIPs up to 200 MB while keeping each request below Vercel's body limit; authorized ZIP downloads are streamed to stay within Vercel's response-size limit. Profile photos are posted through the app and stored in PostgreSQL, with a 4 MB limit to stay below the function request-body limit. Local filesystem product image uploads are retained only for development and must not be used as production storage on Vercel.
-- Neon-created buckets include a default CORS rule for browser `PUT` uploads. The bucket remains private: CORS does not grant public object access, and each upload uses a short-lived signed URL. ZIP uploads do not use the bucket. Keep the bucket access level private and never expose storage credentials to the browser.
+- Product image and ZIP uploads bypass Vercel's function request-body limit with direct bucket uploads. ZIPs up to 200 MB are verified server-side and stored as private objects; authorized downloads are streamed to stay within Vercel's response-size limit. Profile photos are posted through the app and stored in PostgreSQL, with a 4 MB limit to stay below the function request-body limit. Local filesystem product uploads are retained only for development and must not be used as production storage on Vercel.
+- Neon-created buckets include a default CORS rule for browser `PUT` uploads. The bucket remains private: CORS does not grant public object access, and each upload uses a short-lived signed URL. Keep the bucket access level private and never expose storage credentials to the browser.
 - A typical S3 CORS rule is `AllowedOrigins: ["https://your-production-domain"]`, `AllowedMethods: ["PUT"]`, `AllowedHeaders: ["content-type", "content-length"]`, with a short `MaxAgeSeconds`. Replace the origin with the exact app origin; add a separate localhost origin only to a development bucket if needed.
 - Configure an object lifecycle rule to delete objects under `pending/` after one day. Restrict application credentials to the bucket's object read/write/delete operations; do not grant bucket administration or listing unless the provider requires it.
 - Require provider-managed encryption at rest and TLS in transit. The application needs object `Get`, `Put`, and `Delete` permissions (including copy source/destination operations); do not grant bucket-policy, lifecycle, or account administration permissions to the application key.
@@ -115,7 +118,7 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 - No permissive `Access-Control-Allow-Origin: *` policy was found. Keep sensitive APIs same-origin unless a documented integration requires specific trusted origins.
 - Avoid logging tokens, credentials, full bank account data, or secret environment values. Review provider logs and access controls before launch.
 - No error-monitoring provider, payment alerting, database alerting, or email-delivery dashboard integration is configured in this repository. Select and configure operational alerts for server errors, payment/webhook failures, database availability, failed downloads, email delivery, and payout failures.
-- No cron or background task was found. Do not schedule a made-up job; add a scheduler only when a concrete cleanup/reconciliation task is introduced.
+- Vercel Cron runs `/api/cron/cleanup-expired-drafts` once daily. Keep `CRON_SECRET` configured in the same deployment environment; monitor failed invocations and retry after correcting storage/database errors.
 - Seller earnings are posted only during verified payment fulfillment. The admin earnings reconciliation screen repairs missing sale rows idempotently and can create negative ledger entries from already-successful `Refund` records. The repository currently has no refund initiation/provider verification workflow; any future refund handler must first verify the provider result, then call the shared `reconcileSuccessfulRefundEarnings` service after the refund row reaches `SUCCESS`.
 
 ## Staging and release sequence
@@ -176,8 +179,9 @@ Example local-only setup is in `.env.example`. Never copy its localhost values i
 - [ ] Exact-origin upload CORS and one-day `pending/` lifecycle rule configured
 - [ ] Existing local assets transferred with unchanged storage keys and verified
 - [ ] Uploaded paid files are outside public/static paths
-- [ ] Presigned image upload and server-side size/signature finalization tested; chunked Neon ZIP upload and streamed download tested at the 200 MB limit
+- [ ] Presigned image and ZIP uploads and server-side size/signature finalization tested; streamed ZIP download tested at the 200 MB limit
 - [ ] Purchase ownership, short-lived access, and download logging tested
+- [ ] Seller draft ZIPs are uploaded only on submission, and the 30-day cleanup Cron is authorized and verified
 - [ ] Storage permissions, backup, restore, and credential rotation verified
 
 ### Security, SEO, performance, and operations

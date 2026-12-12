@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
-import { createPrivateAssetUpload, isDirectPrivateUploadEnabled, PrivateAssetInputError } from "@/lib/products/private-storage";
+import { createPrivateAssetUpload, isDirectPrivateUploadEnabled, PrivateAssetInputError, sanitizePrivateAssetFileName } from "@/lib/products/private-storage";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -27,15 +27,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const parsed = uploadRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
   const input = parsed.data;
-  if (input.kind !== "IMAGE") return NextResponse.json({ message: "ZIP files are uploaded to Neon in chunks." }, { status: 400 });
   const count = await db.productAsset.count({ where: { productId: id, kind: input.kind } });
-  if (count >= 8) return NextResponse.json({ message: "A product can have up to 8 images." }, { status: 400 });
+  const maximumCount = input.kind === "IMAGE" ? 8 : 5;
+  if (count >= maximumCount) {
+    return NextResponse.json({ message: input.kind === "IMAGE" ? "A product can have up to 8 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
+  }
+  if (input.kind === "FILE") {
+    const duplicate = await db.productAsset.findFirst({
+      where: { productId: id, kind: "FILE", fileName: sanitizePrivateAssetFileName(input.fileName, "zip"), sizeBytes: input.sizeBytes },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return NextResponse.json({ message: "A ZIP with this filename and size is already attached. Rename the file first if it is a different version." }, { status: 409 });
+    }
+  }
 
   const limit = await checkRateLimit("assetUpload", access.user.id);
   if (!limit.allowed) return NextResponse.json({ message: "Too many uploads. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
   try {
     if (!isDirectPrivateUploadEnabled()) return NextResponse.json({ mode: "local" });
-    const plan = await createPrivateAssetUpload({ ...input, userId: access.user.id, resourceId: id });
+    const plan = await createPrivateAssetUpload({
+      ...input,
+      mimeType: input.kind === "FILE" ? "application/zip" : input.mimeType,
+      userId: access.user.id,
+      resourceId: id,
+    });
     if (!plan) return NextResponse.json({ mode: "local" });
     return NextResponse.json({ mode: "direct", ...plan });
   } catch (error) {

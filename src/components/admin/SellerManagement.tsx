@@ -37,9 +37,9 @@ type ProductData = {
 type AuditLogData = {
   id: string;
   action: string;
-  entityType: string;
-  entityId: string;
-  metadata: string;
+  entityType: string | null;
+  entityId: string | null;
+  metadata: string | null;
   createdAt: Date;
   admin: {
     name: string | null;
@@ -455,7 +455,7 @@ export function SellerManagement({
               ) : (
                 <div className="space-y-3">
                   {auditLogs.map((log) => {
-                    const metadata = JSON.parse(log.metadata);
+                    const metadata = log.metadata ? JSON.parse(log.metadata) as { reason?: string } : null;
                     return (
                       <div
                         key={log.id}
@@ -484,7 +484,7 @@ export function SellerManagement({
                             {log.action === "SELLER_SUSPENDED" ? "Suspended" : log.action === "SELLER_REINSTATED" ? "Reinstated" : log.action}
                           </span>
                         </div>
-                        {metadata.reason && (
+                        {metadata?.reason && (
                           <p className="mt-3 text-sm text-foreground">
                             <span className="font-medium">Reason: </span>
                             {metadata.reason}

@@ -45,18 +45,18 @@ type SellerData = {
     bankCode: string | null;
     isVerified: boolean | null;
     updatedAt: Date | null;
-    payoutSchedule: string | null;
-    minimumPayout: number | null;
-    pendingEarnings: number | null;
-    eligibleEarnings: number | null;
-    paidEarnings: number | null;
-    payoutHistory: Array<{
+    payoutSchedule?: string | null;
+    minimumPayout?: number | null;
+    pendingEarnings?: number | null;
+    eligibleEarnings?: number | null;
+    paidEarnings?: number | null;
+    payoutHistory?: Array<{
       id: string;
       amount: number;
       status: "pending" | "completed" | "failed";
       date: Date;
       failureReason?: string;
-    }> | null;
+    }>;
   } | null;
   notificationPreference: {
     orderEmails: boolean | null;
@@ -67,14 +67,14 @@ type SellerData = {
     payoutEmails: boolean | null;
     marketingEmails: boolean | null;
     systemEmails: boolean | null;
-    newOrderInApp: boolean | null;
-    successfulPaymentInApp: boolean | null;
-    weeklyPayoutInApp: boolean | null;
-    failedPayoutInApp: boolean | null;
-    refundRequestInApp: boolean | null;
-    chargebackAlertInApp: boolean | null;
-    productApprovalInApp: boolean | null;
-    securityAlertInApp: boolean | null;
+    newOrderInApp?: boolean | null;
+    successfulPaymentInApp?: boolean | null;
+    weeklyPayoutInApp?: boolean | null;
+    failedPayoutInApp?: boolean | null;
+    refundRequestInApp?: boolean | null;
+    chargebackAlertInApp?: boolean | null;
+    productApprovalInApp?: boolean | null;
+    securityAlertInApp?: boolean | null;
   } | null;
   // Verification and status fields
   verificationStatus: {

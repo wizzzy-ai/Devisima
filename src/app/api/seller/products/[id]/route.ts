@@ -3,6 +3,7 @@ import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
 import { removePrivateAsset } from "@/lib/products/private-storage";
 import { getProductDraftError, productDraftSchema } from "@/lib/products/validation";
+import { findDuplicateProductTitle } from "@/lib/products/find-duplicate-title";
 
 type Context = { params: Promise<{ id: string }> };
 const nullable = (value: string | undefined) => value?.trim() || null;
@@ -25,6 +26,13 @@ export async function PATCH(request: Request, { params }: Context) {
   const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, select: { id: true, status: true } });
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
   if (product.status === "ARCHIVED") return NextResponse.json({ message: "Archived products cannot be edited." }, { status: 409 });
+  const duplicate = await findDuplicateProductTitle({ sellerId: access.user.id, title: parsed.data.title, excludeProductId: id });
+  if (duplicate) {
+    return NextResponse.json({
+      message: `You already have a listing named "${duplicate.title}". Use a different name or open that listing to continue editing it.`,
+      existingProductId: duplicate.id,
+    }, { status: 409 });
+  }
   const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true } });
   if (!category) return NextResponse.json({ message: "Choose an active category." }, { status: 400 });
   const updated = await db.product.updateMany({
@@ -59,7 +67,8 @@ export async function PATCH(request: Request, { params }: Context) {
   const message = ["PUBLISHED", "PENDING_REVIEW"].includes(product.status)
     ? "Changes saved as a draft. Submit it for review when you're ready to publish."
     : "Draft saved.";
-  return NextResponse.json({ message });
+  const status = ["PUBLISHED", "PENDING_REVIEW"].includes(product.status) ? "DRAFT" : product.status;
+  return NextResponse.json({ message, status });
 }
 
 export async function DELETE(_request: Request, { params }: Context) {
