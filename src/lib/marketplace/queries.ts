@@ -92,6 +92,7 @@ export interface MarketplaceResult {
     images: string[];
     demoUrl: string | null;
     price: number;
+    currency: string;
     compareAtPrice: number | null;
     productType: ProductType;
     licenseType: LicenseType;
@@ -229,6 +230,7 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
         images: true,
         demoUrl: true,
         price: true,
+        currency: true,
         compareAtPrice: true,
         productType: true,
         licenseType: true,
@@ -291,6 +293,7 @@ export async function getFeaturedProducts(limit = 6) {
         images: true,
         demoUrl: true,
         price: true,
+        currency: true,
         compareAtPrice: true,
         productType: true,
         licenseType: true,
@@ -339,6 +342,7 @@ export async function getPopularSolutions(limit = 6) {
         images: true,
         demoUrl: true,
         price: true,
+        currency: true,
         compareAtPrice: true,
         productType: true,
         licenseType: true,
@@ -424,6 +428,7 @@ export async function getNewProducts(limit = 8) {
         images: true,
         demoUrl: true,
         price: true,
+        currency: true,
         compareAtPrice: true,
         productType: true,
         licenseType: true,

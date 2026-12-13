@@ -1,9 +1,12 @@
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
+
 interface PriceProps {
   price: number;
+  currency?: string;
   size?: "sm" | "md" | "lg";
 }
 
-export function Price({ price, size = "md" }: PriceProps) {
+export function Price({ price, currency = "NGN", size = "md" }: PriceProps) {
   const sizeClasses = {
     sm: "text-sm",
     md: "text-lg",
@@ -12,7 +15,7 @@ export function Price({ price, size = "md" }: PriceProps) {
 
   return (
     <div className={`${sizeClasses[size]} font-semibold text-foreground`}>
-      ${price}
+      <LocalizedPrice amount={price} currency={currency} />
     </div>
   );
 }

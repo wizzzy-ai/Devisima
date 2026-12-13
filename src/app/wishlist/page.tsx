@@ -28,7 +28,7 @@ export default async function WishlistPage() {
       product: {
         select: {
           id: true, title: true, slug: true, shortDescription: true, images: true,
-          demoUrl: true, price: true, compareAtPrice: true, productType: true,
+          demoUrl: true, price: true, currency: true, compareAtPrice: true, productType: true,
           licenseType: true, technologies: true, features: true, version: true,
           averageRating: true, reviewCount: true, totalSales: true, isFeatured: true,
           category: { select: { id: true, name: true, slug: true } },

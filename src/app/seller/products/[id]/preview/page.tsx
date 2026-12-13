@@ -5,6 +5,7 @@ import { db } from "@/lib/db/prisma";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Check } from "lucide-react";
 import { formatProductListItems } from "@/lib/products/list-format";
+import { formatCurrencyAmount } from "@/lib/currency/config";
 
 export default async function SellerProductPreviewPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireSeller();
@@ -26,7 +27,7 @@ export default async function SellerProductPreviewPage({ params }: { params: Pro
           <p className="text-sm font-semibold uppercase tracking-wider text-primary">{product.category.name}</p>
           <h2 className="mt-2 text-3xl font-bold">{product.title}</h2>
           <p className="mt-3 text-muted-foreground">{product.shortDescription}</p>
-          <p className="mt-5 text-2xl font-bold">₦{product.price.toLocaleString()}</p>
+          <p className="mt-5 text-2xl font-bold">{formatCurrencyAmount(product.price, product.currency)}</p>
           <p className="mt-1 text-sm text-muted-foreground">Version {product.version} · {product.licenseType} license</p>
           <h3 className="mt-7 font-semibold">Description</h3>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{product.description}</p>

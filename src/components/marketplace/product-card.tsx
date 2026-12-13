@@ -8,6 +8,7 @@ import { ProductCardPulseHeart } from "./ProductCardPulseHeart";
 import { WishlistButton } from "@/components/products/WishlistButton";
 import { ProductType, LicenseType } from "@prisma/client";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 
 interface ProductCardProps {
   product: {
@@ -18,6 +19,7 @@ interface ProductCardProps {
     images: string[];
     demoUrl: string | null;
     price: number;
+    currency?: string;
     compareAtPrice: number | null;
     productType: ProductType;
     licenseType: LicenseType;
@@ -225,13 +227,9 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-[#edf0ee] pt-3.5">
           {/* Price display: larger bold price + grey strikethrough just below it */}
           <div className="flex flex-col">
-            <span className="text-xl font-bold tracking-tight text-[#111827]">
-              ₦{product.price.toLocaleString()}
-            </span>
+            <LocalizedPrice amount={product.price} currency={product.currency ?? "NGN"} className="text-xl font-bold tracking-tight text-[#111827]" />
             {discount > 0 && product.compareAtPrice ? (
-              <span className="text-xs text-[#9ca3af] line-through -mt-0.5">
-                ₦{product.compareAtPrice.toLocaleString()}
-              </span>
+              <LocalizedPrice amount={product.compareAtPrice} currency={product.currency ?? "NGN"} className="text-xs text-[#9ca3af] line-through -mt-0.5" />
             ) : null}
           </div>
 

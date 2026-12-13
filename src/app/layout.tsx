@@ -8,6 +8,8 @@ import { DevisimaAssistant } from "@/components/assistant/DevisimaAssistant";
 import { CookieConsent } from "@/components/cookies/cookie-consent";
 import { HomeIntroductionVideoPopup } from "@/components/home/HomeIntroductionVideo";
 import { getOptionalAppBaseUrl } from "@/lib/app-url";
+import { CurrencyProvider } from "@/components/currency/CurrencyProvider";
+import { resolveCurrencyContext } from "@/lib/currency/server";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,13 +22,14 @@ export const metadata: Metadata = {
   description: "Discover ready-made software, templates, SaaS products, business systems, developer tools, and digital products from independent creators.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const currencyContext = await resolveCurrencyContext();
   return (
     <html
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><AuthSessionProvider>{children}<DevisimaAssistant /><CookieConsent /><HomeIntroductionVideoPopup /></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
+      <body className="min-h-full flex flex-col"><AuthSessionProvider><CurrencyProvider initialCountryCode={currencyContext.countryCode} ratesFromNgn={currencyContext.ratesFromNgn}>{children}<DevisimaAssistant /><CookieConsent /><HomeIntroductionVideoPopup /></CurrencyProvider></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
     </html>
   );
 }

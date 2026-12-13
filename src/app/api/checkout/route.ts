@@ -71,6 +71,7 @@ export async function POST(request: Request) {
                   title: true,
                   slug: true,
                   price: true,
+                  currency: true,
                   productType: true,
                   licenseType: true,
                   version: true,
@@ -92,6 +93,9 @@ export async function POST(request: Request) {
       }
       const unavailable = cartItems.some(({ product }) => product.status !== "PUBLISHED" || product.adminRestrictedAt !== null || product.seller.status !== "ACTIVE" || product.seller.role !== "SELLER" || product.seller.sellerSuspendedAt !== null);
       if (unavailable) return { error: "A product in your cart is no longer available. Remove it before checkout.", code: "UNAVAILABLE_PRODUCT" } as const;
+      if (cartItems.some(({ product }) => product.currency !== MARKETPLACE_CURRENCY)) {
+        return { error: `Checkout currently supports ${MARKETPLACE_CURRENCY} product listings only.`, code: "UNSUPPORTED_CURRENCY" } as const;
+      }
 
       const expected = new Map(expectedItems.map((item) => [item.productId, item.price]));
       const changed = expected.size !== expectedItems.length || expected.size !== cartItems.length || cartItems.some(({ product }) => expected.get(product.id) !== product.price);

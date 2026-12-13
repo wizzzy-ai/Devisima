@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Package, ShoppingBag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 
 type CartItem = {
   id: string;
@@ -18,6 +19,7 @@ type CartItem = {
     slug: string;
     image: string | null;
     price: number;
+    currency: string;
     productType: string;
     licenseType: string;
     seller: { id: string; name: string };
@@ -34,7 +36,6 @@ type CartState = {
   couponCode: string | null;
 };
 
-const money = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 const label = (value: string) => value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export function CartView({ initialCart }: { initialCart: CartState }) {
@@ -140,7 +141,7 @@ export function CartView({ initialCart }: { initialCart: CartState }) {
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground">{label(item.product.productType)}</span>{!item.available && <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800">{item.ownProduct ? "Your product" : "Unavailable"}</span>}</div><Link href={`/products/${item.product.slug}`} className="mt-2 block break-words text-lg font-bold leading-snug text-foreground hover:text-primary">{item.product.title}</Link><p className="mt-1 text-sm text-muted-foreground">By <Link href={`/sellers/${item.product.seller.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{item.product.seller.name}</Link></p><p className="mt-1 text-xs text-muted-foreground">{label(item.product.licenseType)} license</p>{item.ownProduct && <p className="mt-2 text-xs font-semibold text-amber-800">You cannot buy your own product. Remove it before checkout.</p>}</div>
-                <p className="shrink-0 text-lg font-bold tracking-tight text-foreground">{money(item.product.price)}</p>
+                <p className="shrink-0 text-lg font-bold tracking-tight text-foreground"><LocalizedPrice amount={item.product.price} currency={item.product.currency} /></p>
               </div>
               <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
                 <Link href={`/products/${item.product.slug}`} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">View product</Link>
@@ -155,10 +156,11 @@ export function CartView({ initialCart }: { initialCart: CartState }) {
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Order summary</p>
         <h2 className="mt-1 text-xl font-bold tracking-tight text-foreground">Cart total</h2>
         <dl className="mt-5 space-y-3 border-y border-border py-5 text-sm">
-          <div className="flex justify-between gap-4 text-muted-foreground"><dt>Subtotal</dt><dd className="font-semibold text-foreground">{money(cart.subtotal)}</dd></div>
-          <div className="flex justify-between gap-4 text-muted-foreground"><dt>Discount</dt><dd className="font-semibold text-foreground">{cart.discount ? `−${money(cart.discount)}` : money(0)}</dd></div>
-          <div className="flex justify-between gap-4 pt-1 text-base font-bold text-foreground"><dt>Total</dt><dd>{money(cart.total)}</dd></div>
+          <div className="flex justify-between gap-4 text-muted-foreground"><dt>Estimated subtotal</dt><dd className="font-semibold text-foreground"><LocalizedPrice amount={cart.subtotal} /></dd></div>
+          <div className="flex justify-between gap-4 text-muted-foreground"><dt>Estimated discount</dt><dd className="font-semibold text-foreground">−<LocalizedPrice amount={cart.discount} /></dd></div>
+          <div className="flex justify-between gap-4 pt-1 text-base font-bold text-foreground"><dt>Estimated total</dt><dd><LocalizedPrice amount={cart.total} /></dd></div>
         </dl>
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">Local-currency prices are estimates. Checkout will show the actual NGN amount charged by the payment provider.</p>
 
         <form onSubmit={applyCoupon} className="mt-5 space-y-3 rounded-2xl border border-border bg-muted/30 p-4">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Have a coupon?</p>

@@ -2,6 +2,7 @@
 import { ArrowUpRight, Heart } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 
 export async function WishlistPreview({ userId }: { userId: string }) {
   const items = await db.wishlistItem.findMany({
@@ -21,6 +22,7 @@ export async function WishlistPreview({ userId }: { userId: string }) {
           title: true,
           slug: true,
           price: true,
+          currency: true,
           images: true,
           category: { select: { name: true } },
           seller: { select: { name: true } },
@@ -40,7 +42,7 @@ export async function WishlistPreview({ userId }: { userId: string }) {
           <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
             {product.images[0] ? <Image src={product.images[0]} alt="" width={64} height={64} unoptimized={!product.images[0].startsWith("/api/products/assets/")} className="h-full w-full object-cover" /> : <span className="text-[10px] text-muted-foreground">Preview</span>}
           </div>
-          <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-foreground">{product.title}</h3><p className="text-xs text-muted-foreground">{product.seller.name} · {product.category.name}</p><p className="mt-1 text-sm font-semibold text-foreground">₦{product.price.toLocaleString()}</p></div>
+          <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-foreground">{product.title}</h3><p className="text-xs text-muted-foreground">{product.seller.name} · {product.category.name}</p><p className="mt-1 text-sm font-semibold text-foreground"><LocalizedPrice amount={product.price} currency={product.currency} /></p></div>
         </Link>)}
       </div> : (
         <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-border/70 bg-gradient-to-br from-muted/50 via-background to-accent/10 px-5 py-8 text-center">

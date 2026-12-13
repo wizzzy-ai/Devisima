@@ -73,6 +73,12 @@ Approved sellers manage drafts at `/seller/products`. Products remain hidden fro
 
 Product images use `.private-product-storage/` (or `PRIVATE_PRODUCT_STORAGE_DIR`) in development and the private Neon Object Storage bucket `product-assets` in production. Run `neon deploy` to provision the bucket and pull its `AWS_*` variables locally; add those variables to the Vercel Production environment and redeploy. ZIP product files are uploaded in 4 MB chunks and stored as binary data in PostgreSQL; the application assembles and verifies the file before saving its asset metadata. ZIP uploads support files up to 200 MB without exceeding Vercel's per-request body limit, and authorized downloads are streamed to stay within Vercel's response-size limit. Profile photos (up to 4 MB) are posted to the application and stored as image bytes in PostgreSQL; the user record stores the photo URL.
 
+## Country-based currency display
+
+Marketplace product prices retain their original amount and ISO 4217 currency in `Product`; existing listings default to NGN. Apply the `20261213080000_add_product_currency` migration before deploying. A trusted `x-vercel-ip-country` or `cf-ipcountry` request header selects the initial display country, with Nigeria as the fallback. Visitors can override it with the country/currency selector; the preference is stored in a one-year same-site cookie. Exchange rates are fetched server-side from ExchangeRate-API (`open.er-api.com`), cached by Next.js for six hours, and rejected when older than 48 hours. If rates are unavailable, the original product currency is shown instead of an invented estimate.
+
+Converted marketplace prices are estimates for display only. Cart and checkout clearly identify estimates and continue to validate and charge the order in NGN through the configured payment provider. Order/payment verification, webhook fulfillment, seller earnings, commission, and payouts remain in their persisted transaction currency and are never converted for presentation.
+
 ## Purchases and secure downloads
 
 Apply the `20261007120000_secure_purchase_downloads` migration before deploying the Purchases pages. Verified purchases are listed at `/purchases`; purchase details expose only private ZIP assets belonging to that purchase. Download links are signed with `AUTH_SECRET`, expire after two minutes, require the buyer's active session, and are rechecked against the paid order and successful payment before the app streams the file. Download events are recorded and rate-limited per account.

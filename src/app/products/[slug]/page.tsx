@@ -17,6 +17,7 @@ import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { getProductDetailCollections, getPublicProductBySlug } from "@/lib/marketplace/product-details";
 import { formatProductListItems } from "@/lib/products/list-format";
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -130,8 +131,8 @@ export default async function ProductDetailsPage({ params }: PageProps) {
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#61766d]">One-time purchase</p>
                     <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <p className="text-[2.6rem] font-bold leading-none tracking-[-0.055em] text-[#142b28]">₦{product.price.toLocaleString()}</p>
-                      {discount > 0 && <span className="text-sm font-medium text-[#8a9a92] line-through">₦{product.compareAtPrice?.toLocaleString()}</span>}
+                      <LocalizedPrice amount={product.price} currency={product.currency} className="text-[2.6rem] font-bold leading-none tracking-[-0.055em] text-[#142b28]" />
+                      {discount > 0 && product.compareAtPrice !== null && <LocalizedPrice amount={product.compareAtPrice} currency={product.currency} className="text-sm font-medium text-[#8a9a92] line-through" />}
                     </div>
                   </div>
                   {discount > 0 && <span className="shrink-0 rounded-full bg-[#dff5e8] px-3 py-1.5 text-xs font-bold text-[#17664f]">Save {discount}%</span>}

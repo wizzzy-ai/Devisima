@@ -537,6 +537,7 @@ model Product {
   githubUrl          String?
   documentationUrl   String?
   price              Int
+  currency           String              @default("NGN")
   compareAtPrice     Int?
   productType        ProductType
   licenseType        LicenseType

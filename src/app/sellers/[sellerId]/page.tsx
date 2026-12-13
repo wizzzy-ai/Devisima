@@ -7,6 +7,7 @@ import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { FollowStoreButton } from "@/components/seller/FollowStoreButton";
 import { db } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/guards";
+import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 
 export default async function PublicSellerProfilePage({ params }: { params: Promise<{ sellerId: string }> }) {
   const { sellerId } = await params;
@@ -41,6 +42,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
         images: true,
         demoUrl: true,
         price: true,
+        currency: true,
         compareAtPrice: true,
         productType: true,
         licenseType: true,
@@ -266,9 +268,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                   )}
                 </div>
                 <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-                  <p className="text-2xl font-bold tracking-tight text-foreground">
-                    ₦{featuredProduct.price.toLocaleString()}
-                  </p>
+                  <LocalizedPrice amount={featuredProduct.price} currency={featuredProduct.currency} className="text-2xl font-bold tracking-tight text-foreground" />
                   <Link
                     href={`/products/${featuredProduct.slug}`}
                     className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"

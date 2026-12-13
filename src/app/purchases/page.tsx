@@ -6,7 +6,7 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { PageHero } from "@/components/layout/PageHero";
 import { requireAuth } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
-import { formatMarketplaceMoney } from "@/lib/marketplace/config";
+import { formatCurrencyAmount } from "@/lib/currency/config";
 
 export const metadata: Metadata = { title: "Purchases | Devisima", description: "Your verified purchases and secure downloads.", robots: "noindex" };
 
@@ -20,7 +20,7 @@ export default async function PurchasesPage() {
       purchasedAt: true,
       purchasedPrice: true,
       purchasedVersion: true,
-      order: { select: { reference: true, total: true } },
+      order: { select: { reference: true, total: true, currency: true } },
       orderItem: { select: { productName: true, productSlug: true, sellerName: true, licenseType: true } },
       product: { select: { slug: true, status: true, version: true, images: true, assets: { where: { kind: "IMAGE" }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], take: 1, select: { id: true } }, _count: { select: { assets: { where: { kind: "FILE" } } } } } },
     },
@@ -66,7 +66,7 @@ export default async function PurchasesPage() {
                     <div className="min-w-0 flex-1">
                       <h2 className="truncate text-lg font-semibold text-foreground">{purchase.orderItem.productName}</h2>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        By {purchase.orderItem.sellerName} · {formatMarketplaceMoney(purchase.purchasedPrice)} · {purchase.orderItem.licenseType.toLowerCase()} license
+                        By {purchase.orderItem.sellerName} · {formatCurrencyAmount(purchase.purchasedPrice, purchase.order.currency)} · {purchase.orderItem.licenseType.toLowerCase()} license
                       </p>
                       <p className="mt-1 break-words text-xs text-muted-foreground">
                         Order {purchase.order.reference} · Purchased {purchase.purchasedAt.toLocaleDateString("en-NG", { year: "numeric", month: "short", day: "numeric", timeZone: "Africa/Lagos" })} · Version {purchase.purchasedVersion || "Not recorded"}
