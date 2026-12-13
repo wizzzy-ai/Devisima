@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { getAdminAnalytics } from "@/lib/analytics";
 import { getAnalyticsDateRange } from "@/lib/analytics/date-range";
 import { PageHero } from "@/components/layout/PageHero";
+import { MarketIntelligence } from "@/components/assistant/seller-intelligence";
 
 export const metadata: Metadata = { title: "Marketplace analytics | Devisima", description: "Real marketplace performance and financial reporting.", robots: "noindex" };
 
@@ -30,6 +31,7 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps<"/a
           description="Financial totals use completed orders with successful payments and the seller earnings ledger."
         />
         <AnalyticsDashboard kind="admin" data={data} exportHref={exportHref} />
+        <MarketIntelligence key={exportHref} kind="admin" period={range.period} start={data.range.start.slice(0, 10)} end={data.range.end.slice(0, 10)} />
       </div>
     </AdminShell>
   );

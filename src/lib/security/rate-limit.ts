@@ -15,7 +15,10 @@ const rules: Record<string, Rule> = {
   avatarUpload: { limit: 30, windowMs: 60 * 60_000 },
   productView: { limit: 300, windowMs: 60 * 60_000 },
   payoutAccount: { limit: 6, windowMs: 60 * 60_000 }, payoutAccountResolve: { limit: 20, windowMs: 60 * 60_000 }, payoutRequest: { limit: 5, windowMs: 24 * 60 * 60_000 }, adminPayoutAction: { limit: 60, windowMs: 15 * 60_000 },
-  assistantChatUser: { limit: 500, windowMs: 60 * 60_000 }, assistantChatIp: { limit: 500, windowMs: 60 * 60_000 },
+  assistantChatUser: { limit: 60, windowMs: 60 * 60_000 }, assistantChatIp: { limit: 120, windowMs: 60 * 60_000 },
+  assistantGuest: { limit: 25, windowMs: 60 * 60_000 },
+  assistantIntelligence: { limit: 30, windowMs: 60 * 60_000 },
+  marketplaceSearch: { limit: 60, windowMs: 60 * 60_000 },
 };
 
 export async function checkRateLimit(action: keyof typeof rules, identity: string) {

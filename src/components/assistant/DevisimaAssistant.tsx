@@ -6,8 +6,10 @@ import { useSession } from "next-auth/react";
 import { Bot, Check, Copy, History, LoaderCircle, MessageCircle, RotateCcw, Send, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
 import IOSMessageList from "@/components/originkit/live-chat";
+import { AssistantProductCards } from "./buyer-intelligence";
+import type { AssistantProductCard } from "@/lib/assistant/public-catalog";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; products?: AssistantProductCard[] };
 type MessageFeedback = "up" | "down";
 type ConversationSummary = { id: string; title: string; updatedAt: string };
 type ConversationHistory = {
@@ -36,7 +38,7 @@ async function fetchConversationHistory(url: string, signal: AbortSignal): Promi
 }
 
 function messagesForRequest(messages: Message[]) {
-  const recent = messages.slice(-12);
+  const recent = messages.slice(-12).map(({ role, content }) => ({ role, content }));
   while (recent.length > 1 && recent.reduce((total, message) => total + message.content.length, 0) > 8000) {
     recent.shift();
   }
@@ -405,7 +407,7 @@ function DevisimaAssistantPanel({
       const processLine = (line: string) => {
         if (!line.trim()) return;
         if (requestGeneration !== requestGenerationRef.current) return;
-        let payload: { delta?: unknown; done?: unknown; error?: unknown; conversationId?: unknown };
+        let payload: { delta?: unknown; done?: unknown; error?: unknown; conversationId?: unknown; products?: AssistantProductCard[] };
         try {
           payload = JSON.parse(line) as typeof payload;
         } catch {
@@ -418,6 +420,7 @@ function DevisimaAssistantPanel({
         }
         if (payload.done === true) {
           completed = true;
+          if (payload.products?.length) setMessages([...conversation, { role: "assistant", content: answer, products: payload.products }]);
           if (typeof payload.conversationId === "string") {
             updateConversationId(payload.conversationId);
             if (sessionUserId) void refreshConversationList();
@@ -541,6 +544,7 @@ function DevisimaAssistantPanel({
                 <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0F4C5C]/10 text-[#0F4C5C]" aria-hidden="true"><Bot className="h-4 w-4" /></span>
                 <div className="min-w-0 flex-1 pt-0.5">
                   <AssistantMarkdown content={message.content} isStreaming={isStreamingMessage} />
+                  {message.products && <div className="mt-3"><AssistantProductCards products={message.products} /></div>}
                   {canShowActions && <div className="mt-1 flex min-h-7 flex-wrap items-center gap-1">
                     <button
                       type="button"

@@ -1,22 +1,18 @@
 import "server-only";
 
-import { cookies, headers } from "next/headers";
-import { CURRENCY_PREFERENCE_COOKIE, DEFAULT_COUNTRY, getCountry } from "@/lib/currency/config";
+import { headers } from "next/headers";
+import { getVisitorCountry, type SupportedCountry } from "@/lib/currency/config";
 
 const EXCHANGE_RATES_URL = "https://open.er-api.com/v6/latest/NGN";
 
 export type CurrencyContextData = {
-  countryCode: string;
+  country: SupportedCountry;
   ratesFromNgn: Record<string, string>;
 };
 
 export async function resolveCurrencyContext(): Promise<CurrencyContextData> {
-  const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
-  const preferredCountry = getCountry(cookieStore.get(CURRENCY_PREFERENCE_COOKIE)?.value);
-  const detectedCountryCode = requestHeaders.get("x-vercel-ip-country")
-    ?? requestHeaders.get("cf-ipcountry");
-  const country = preferredCountry ?? getCountry(detectedCountryCode) ?? DEFAULT_COUNTRY;
-  return { countryCode: country.code, ratesFromNgn: await getExchangeRates() };
+  const country = getVisitorCountry(await headers());
+  return { country, ratesFromNgn: await getExchangeRates() };
 }
 
 async function getExchangeRates() {

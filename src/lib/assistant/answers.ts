@@ -3,6 +3,7 @@ export type AssistantProductContext = {
   category: string;
   description: string;
   price: number;
+  currency: string;
   compareAtPrice: number | null;
   rating: number;
   reviewCount: number;
@@ -36,7 +37,6 @@ export type AssistantSellerEarningsContext = {
 export type AssistantBuyerPurchasesContext = {
   hasMore: boolean;
   purchases: {
-    reference: string;
     productName: string;
     purchasedAt: string;
     orderStatus: string;
@@ -76,8 +76,8 @@ export type AssistantContext = {
   buyerPurchases?: AssistantBuyerPurchasesContext;
 };
 
-function formatNaira(amount: number) {
-  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount);
+function formatNaira(amount: number, currency = "NGN") {
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 }
 
 function answerSellerEarnings(question: string, context: AssistantSellerEarningsContext) {
@@ -135,9 +135,9 @@ function answerProductQuestion(question: string, product: AssistantProductContex
   }
   if (/\b(price|cost|discount|sale)\b/.test(text)) {
     const originalPrice = product.compareAtPrice && product.compareAtPrice > product.price
-      ? `, down from ${formatNaira(product.compareAtPrice)}`
+      ? `, down from ${formatNaira(product.compareAtPrice, product.currency)}`
       : "";
-    return `${product.title} costs ${formatNaira(product.price)}${originalPrice}.`;
+    return `${product.title} costs ${formatNaira(product.price, product.currency)}${originalPrice}.`;
   }
   if (/\b(review|rating|rated|stars?|feedback|buyers? say|buyers? think|people say)\b/.test(text)) {
     if (product.reviewCount === 0) return `${product.title} hasn't received a review yet.`;
@@ -155,7 +155,7 @@ function answerProductQuestion(question: string, product: AssistantProductContex
   if (/\b(product|tell me about|description|overview|what is this)\b/.test(text)) {
     const intro = `${product.title} is in ${product.category.toLowerCase()}.`;
     const rating = product.reviewCount > 0 ? `It's rated ${product.rating.toFixed(1)}/5 from ${product.reviewCount} reviews.` : "It hasn't been reviewed yet.";
-    return [intro, product.description, `It's ${formatNaira(product.price)}. ${rating}`].filter(Boolean).join("\n\n");
+    return [intro, product.description, `It's ${formatNaira(product.price, product.currency)}. ${rating}`].filter(Boolean).join("\n\n");
   }
   return null;
 }

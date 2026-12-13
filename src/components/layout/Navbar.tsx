@@ -27,7 +27,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { CurrencySelector } from "@/components/currency/CurrencyProvider";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -256,7 +255,6 @@ export function Navbar() {
             </div>
 
             <div className="flex shrink-0 items-center gap-0 sm:gap-2">
-              <CurrencySelector className="hidden min-w-32 sm:flex" />
               {isSignedIn && <NotificationBell />}
               {isSignedIn && role !== "ADMIN" && (
                 <Link
@@ -432,7 +430,6 @@ export function Navbar() {
 
             <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-                <CurrencySelector className="mb-5 px-3" />
                 <p className="px-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {isSignedIn ? "Your workspace" : "Explore Devisima"}
                 </p>

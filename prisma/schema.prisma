@@ -536,6 +536,9 @@ model Product {
   demoUrl            String?
   githubUrl          String?
   documentationUrl   String?
+  documentationSummary String?          @db.Text
+  seoTitle           String?
+  seoDescription     String?
   price              Int
   currency           String              @default("NGN")
   compareAtPrice     Int?
@@ -620,7 +623,18 @@ model ProductView {
 
   @@unique([productId, sessionKey, viewDate])
   @@index([productId, viewedAt])
+  @@index([viewedAt])
   @@index([viewDate])
+}
+
+model MarketplaceSearchDaily {
+  day        DateTime @db.Date
+  source     String
+  topic      String
+  searches   Int      @default(0)
+  noResults  Int      @default(0)
+
+  @@id([day, source, topic])
 }
 
 model WishlistItem {
@@ -1050,6 +1064,7 @@ model AssistantMessage {
   userId         String
   role           AssistantMessageRole
   content        String                @db.Text
+  modelVisible   Boolean               @default(false)
   createdAt      DateTime              @default(now())
   conversation   AssistantConversation @relation(fields: [conversationId, userId], references: [id, userId], onDelete: Cascade)
   user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)

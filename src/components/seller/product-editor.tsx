@@ -9,6 +9,7 @@ import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productDraftRetentionDays } from "@/lib/products/draft-retention";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
+import { ListingAssistant, PricingAssistant } from "@/components/assistant/seller-intelligence";
 
 type Category = { id: string; name: string };
 type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
@@ -19,6 +20,7 @@ type Values = {
   price: number; compareAtPrice: string | number; licenseType: Product["licenseType"]; framework: string;
   technologies: string; features: string; tags: string; requirements: string; demoUrl: string; githubUrl: string;
   videoUrl: string; documentationUrl: string; version: string; changelog: string; supportPeriod: string; supportInformation: string;
+  documentationSummary: string; seoTitle: string; seoDescription: string;
 };
 const productEditorSteps = ["Basics", "Details", "Media", "Pricing", "Files", "Version & support", "Review"];
 
@@ -76,6 +78,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     requirements: formatProductListItems(product?.requirements || []).join("\n"), demoUrl: product?.demoUrl || "", githubUrl: product?.githubUrl || "",
     videoUrl: product?.videoUrl || "", documentationUrl: product?.documentationUrl || "", version: product?.version || "1.0.0",
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
+    documentationSummary: product?.documentationSummary || "", seoTitle: product?.seoTitle || "", seoDescription: product?.seoDescription || "",
   });
   useEffect(() => () => {
     if (previewUpdateTimeout.current !== null) window.clearTimeout(previewUpdateTimeout.current);
@@ -590,10 +593,14 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           </div>
         </div>
 
+        {[0, 1, 5].includes(step) && <ListingAssistant draft={values} categories={categories} disabled={busy} apply={set} />}
+        {step === 3 && <PricingAssistant draft={values} disabled={busy} apply={(price) => set("price", String(price))} />}
         {step === 0 && (
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             {label("Product name", "title", "text", "A clear name for your product")}
             {label("Short description", "shortDescription", "text", "Shown on marketplace cards")}
+            {label("SEO title", "seoTitle", "text", "Optional search result title")}
+            {label("SEO description", "seoDescription", "text", "Optional search result description")}
             <label className="block text-sm font-semibold text-foreground md:col-span-2">
               Full description
               <textarea
@@ -850,6 +857,11 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
               {label("Version", "version", "text", "1.0.0", "Use a version such as 1.0.0.")}
               {label("Documentation URL", "documentationUrl", "url", "https://")}
+              <label className="block text-sm font-semibold text-foreground">
+                Public documentation summary
+                <textarea className={inputClass} rows={4} maxLength={4000} value={values.documentationSummary} onChange={(event) => set("documentationSummary", event.target.value)} />
+                <span className="mt-2 block text-xs font-normal text-muted-foreground">Summarize setup, deployment or technical constraints buyers can verify before purchasing.</span>
+              </label>
               {label("GitHub URL", "githubUrl", "url", "https://")}
             </div>
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">

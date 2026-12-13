@@ -86,6 +86,8 @@ export function AdminProductReview({ product }: { product: ReviewProduct }) {
         <section className="min-w-0">
           <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">Product description</h3>
           <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-foreground">{product.description}</p>
+          {product.documentationSummary && <div className="mt-4"><h3 className="text-sm font-semibold">Documentation summary</h3><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{product.documentationSummary}</p></div>}
+          {(product.seoTitle || product.seoDescription) && <div className="mt-4"><h3 className="text-sm font-semibold">Search metadata</h3><p className="break-words text-sm text-muted-foreground">{product.seoTitle}</p><p className="break-words text-sm text-muted-foreground">{product.seoDescription}</p></div>}
 
           <div className="mt-6">
             <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">Submission files</h3>

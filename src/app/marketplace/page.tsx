@@ -12,6 +12,8 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { Navbar } from "@/components/layout/Navbar";
+import { ProductFinder } from "@/components/assistant/buyer-intelligence";
+import { MarketplaceSearchTracker } from "@/components/analytics/MarketplaceSearchTracker";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +61,10 @@ export default async function MarketplacePage({
     <div className="min-h-screen bg-background">
       <Navbar />
       <MarketplaceHeader />
+      {typeof filters.search === "string" && filters.search.trim() && page === 1 && <MarketplaceSearchTracker filters={filters} />}
+      <div className="container mx-auto max-w-7xl px-4 pt-8">
+        <ProductFinder canPersonalize={user?.status === "ACTIVE"} />
+      </div>
 
       {featuredProducts.length > 0 && (
         <section className="container mx-auto max-w-7xl px-4 pt-9 sm:pt-12">

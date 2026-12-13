@@ -1,14 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db/prisma";
+import { publicProductWhere } from "@/lib/assistant/public-catalog";
 
 export const getPublicProductBySlug = cache(async (slug: string) => {
   return db.product.findFirst({
     where: {
       slug,
-      status: "PUBLISHED",
-      adminRestrictedAt: null,
-      seller: { status: "ACTIVE", role: "SELLER", sellerSuspendedAt: null },
+      ...publicProductWhere,
     },
     select: {
       id: true,
@@ -19,6 +18,9 @@ export const getPublicProductBySlug = cache(async (slug: string) => {
       images: true,
       demoUrl: true,
       documentationUrl: true,
+      documentationSummary: true,
+      seoTitle: true,
+      seoDescription: true,
       githubUrl: true,
       videoUrl: true,
       price: true,

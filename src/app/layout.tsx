@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><AuthSessionProvider><CurrencyProvider initialCountryCode={currencyContext.countryCode} ratesFromNgn={currencyContext.ratesFromNgn}>{children}<DevisimaAssistant /><CookieConsent /><HomeIntroductionVideoPopup /></CurrencyProvider></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
+      <body className="min-h-full flex flex-col"><AuthSessionProvider><CurrencyProvider {...currencyContext}>{children}<DevisimaAssistant /><CookieConsent /><HomeIntroductionVideoPopup /></CurrencyProvider></AuthSessionProvider><Analytics /><ConsentAwareGoogleTagManager /></body>
     </html>
   );
 }

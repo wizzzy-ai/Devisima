@@ -46,6 +46,7 @@ export function AssistantMarkdown({ content, isStreaming = false }: { content: s
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
+        disallowedElements={["img"]}
         urlTransform={defaultUrlTransform}
         components={components}
       >

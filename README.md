@@ -75,9 +75,21 @@ Product images use `.private-product-storage/` (or `PRIVATE_PRODUCT_STORAGE_DIR`
 
 ## Country-based currency display
 
-Marketplace product prices retain their original amount and ISO 4217 currency in `Product`; existing listings default to NGN. Apply the `20261213080000_add_product_currency` migration before deploying. A trusted `x-vercel-ip-country` or `cf-ipcountry` request header selects the initial display country, with Nigeria as the fallback. Visitors can override it with the country/currency selector; the preference is stored in a one-year same-site cookie. Exchange rates are fetched server-side from ExchangeRate-API (`open.er-api.com`), cached by Next.js for six hours, and rejected when older than 48 hours. If rates are unavailable, the original product currency is shown instead of an invented estimate.
+Marketplace product prices retain their original amount and ISO 4217 currency in `Product`. Existing listings default to NGN. Apply the `20261213080000_add_product_currency` migration before deploying. Devisima automatically selects the display currency from the visitor’s country code on each request. Vercel supplies `x-vercel-ip-country`, and a Cloudflare proxy with IP Geolocation enabled can supply `cf-ipcountry`. Requests without a recognized country fall back to NGN, including most requests on localhost. The country mapping comes from Unicode CLDR. Exchange rates are fetched server-side from ExchangeRate-API (`open.er-api.com`), cached by Next.js for six hours, and rejected when older than 48 hours. Prices display in their original currency when a conversion rate is unavailable.
 
 Converted marketplace prices are estimates for display only. Cart and checkout clearly identify estimates and continue to validate and charge the order in NGN through the configured payment provider. Order/payment verification, webhook fulfillment, seller earnings, commission, and payouts remain in their persisted transaction currency and are never converted for presentation.
+
+## Marketplace AI rollout
+
+Apply `20261213120000_marketplace_intelligence` with `npm run db:deploy` against the intended database, then deploy the application. The migration adds nullable documentation and SEO fields to listings, daily aggregate marketplace search counters, a view timestamp index, and a conversation flag for messages eligible to be sent to the model. Existing saved chats remain readable. Model context for signed-in users builds from new eligible turns after rollout.
+
+The existing server-side `GROQ_API_KEY` enables AI. `GROQ_MODEL` is optional and defaults to `openai/gpt-oss-120b`. A replacement model must support Groq streaming and JSON Object Mode. No new environment variables are required. Runtime logs emit `assistant_usage` events with feature, outcome, and token counts when the provider reports them. Insights suggestions use a five-minute, per-instance cache keyed by their aggregate input.
+
+Buyers can use the finder on Marketplace and the compatibility panel on each approved product. Wishlist-based ranking requires explicit opt-in, and AI compatibility uses listing content and the seller’s public documentation summary. External documentation links remain available for buyers to open. Sellers review and apply each listing edit or price suggestion through the existing draft and moderation flow. Pricing needs comparable approved listings and uses the configured commission. Local-currency prices and earnings are display estimates, and payout fees vary.
+
+Seller and administrator insight panels use recorded views, sale ledger entries, wishlist activity, and aggregate search topics. Search counters start at rollout and collect only opted-in marketplace searches. Counters store date, source, topic, and counts without raw queries or visitor IDs. Reports suppress low-volume topics. A no-result search is a coverage signal, and the sales-to-views ratio measures aggregate activity.
+
+For rollout smoke testing, use a staging database with approved listings and accounts in each role. Check a finder query with a tech stack, budget and license, refine it with a follow-up, and repeat with wishlist ranking. Compare product Q&A with the listing and test an undocumented requirement. Generate, edit, apply and dismiss listing and pricing suggestions, then save a draft and review its metadata as an admin. Open seller and administrator insights with both sparse and populated date ranges, and verify that buyers cannot call either insights endpoint.
 
 ## Purchases and secure downloads
 

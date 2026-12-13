@@ -18,6 +18,7 @@ import { db } from "@/lib/db/prisma";
 import { getProductDetailCollections, getPublicProductBySlug } from "@/lib/marketplace/product-details";
 import { formatProductListItems } from "@/lib/products/list-format";
 import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
+import { ProductCompatibility } from "@/components/assistant/buyer-intelligence";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -28,19 +29,21 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const cover = product.assets[0];
   const image = cover ? `/api/products/assets/${cover.id}` : product.images[0];
+  const title = `${product.seoTitle || product.title} | Devisima`;
+  const description = product.seoDescription || product.shortDescription;
   return {
-    title: `${product.title} | Devisima`,
-    description: product.shortDescription,
+    title,
+    description,
     alternates: { canonical: `/products/${product.slug}` },
     robots: { index: true, follow: true },
     openGraph: {
       type: "website",
-      title: `${product.title} | Devisima`,
-      description: product.shortDescription,
+      title,
+      description,
       url: `/products/${product.slug}`,
       ...(image ? { images: [{ url: image, alt: product.title }] } : {}),
     },
-    twitter: { card: image ? "summary_large_image" : "summary", title: `${product.title} | Devisima`, description: product.shortDescription, ...(image ? { images: [image] } : {}) },
+    twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
   };
 }
 
@@ -199,10 +202,12 @@ export default async function ProductDetailsPage({ params }: PageProps) {
                 </dl>
                 {product.supportInformation && <div className="mt-5 border-t border-[#e7ece7] pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#748077]">Support information</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#536159]">{product.supportInformation}</p></div>}
                 {product.changelog && <div className="mt-5 border-t border-[#e7ece7] pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#748077]">Changelog</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#536159]">{product.changelog}</p></div>}
+                {product.documentationSummary && <div className="mt-5 border-t border-[#e7ece7] pt-4"><h4 className="text-sm font-semibold">Documentation summary</h4><p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#536159]">{product.documentationSummary}</p></div>}
                 <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3 border-t border-[#e7ece7] pt-4"><ExternalTextLink href={docsUrl}><BookOpen className="h-4 w-4" /> Documentation</ExternalTextLink><ExternalTextLink href={githubUrl}><Code2 className="h-4 w-4" /> Source repository</ExternalTextLink></div>
                 {product.tags.length > 0 && <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e7ece7] pt-4">{product.tags.map((tag) => <span key={tag} className="rounded-full bg-[#eef4e9] px-3 py-1.5 text-xs font-medium text-[#315d4a]">#{tag}</span>)}</div>}
               </section>
 
+              <div className="mt-8"><ProductCompatibility slug={product.slug} documentationUrl={docsUrl} /></div>
               <ProductReviews
                 averageRating={product.averageRating}
                 reviewCount={product.reviewCount}

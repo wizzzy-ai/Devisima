@@ -10,7 +10,7 @@ const paidOrderWhere = (start: Date, end: Date): Prisma.OrderWhereInput => ({
   payments: { some: { status: "SUCCESS" } },
 });
 
-const validSaleLedgerWhere = (start: Date, end: Date, sellerId?: string): Prisma.SellerTransactionWhereInput => ({
+export const validSaleLedgerWhere = (start: Date, end: Date, sellerId?: string): Prisma.SellerTransactionWhereInput => ({
   type: "SALE",
   status: { in: ["PENDING", "AVAILABLE", "PAID"] },
   createdAt: { gte: start, lt: end },
