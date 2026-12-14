@@ -16,6 +16,7 @@ type Category = { id: string; name: string };
 type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
 type AssetItem = Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">;
 type ZipUploadProgress = { fileName: string; percentage: number; phase: "uploading" | "finalizing" | "complete" };
+type PendingImage = { key: string; file: File; previewUrl: string; status: "uploading" | "error" };
 type Values = {
   title: string; shortDescription: string; description: string; categoryId: string; productType: Product["productType"];
   price: number; compareAtPrice: string | number; licenseType: Product["licenseType"]; framework: string;
@@ -68,6 +69,8 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
   const [id, setId] = useState(product?.id || "");
   const [duplicateProductId, setDuplicateProductId] = useState<string | null>(null);
   const [assets, setAssets] = useState<AssetItem[]>(product?.assets || []);
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const pendingImagesRef = useRef<PendingImage[]>([]);
   const [pendingProductFiles, setPendingProductFiles] = useState<File[]>([]);
   const [previewDemoUrl, setPreviewDemoUrl] = useState(product?.demoUrl || "");
   const previewUpdateTimeout = useRef<number | null>(null);
@@ -83,10 +86,17 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
     documentationSummary: product?.documentationSummary || "",
   });
+  useEffect(() => {
+    pendingImagesRef.current = pendingImages;
+  }, [pendingImages]);
   useEffect(() => () => {
     if (previewUpdateTimeout.current !== null) window.clearTimeout(previewUpdateTimeout.current);
+    pendingImagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl));
   }, []);
   const set = (key: keyof Values, value: string) => setValues((old) => ({ ...old, [key]: key === "price" ? Number(value) || 0 : value }));
+  const normalizeListField = (key: "features" | "requirements", value: string) => {
+    setValues((old) => ({ ...old, [key]: formatProductListItems([value]).join("\n") }));
+  };
   const updatePreviewUrl = (value: string, immediate = false) => {
     const nextUrl = value.trim();
     if (previewUpdateTimeout.current !== null) {
@@ -298,10 +308,26 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       setMessage("The same screenshot was selected more than once. Remove duplicates and try again.");
       return;
     }
+    const previews = files.map((file) => ({
+      key: `${file.name}:${file.size}:${file.lastModified}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      status: "uploading" as const,
+    }));
+    setPendingImages((old) => [...old, ...previews]);
     const productId = id || (await save(false)) || "";
-    if (!productId) return;
-    for (const file of files) {
-      if (!(await upload("IMAGE", file, productId))) break;
+    if (!productId) {
+      setPendingImages((old) => old.map((item) => previews.some((preview) => preview.key === item.key) ? { ...item, status: "error" } : item));
+      return;
+    }
+    for (const preview of previews) {
+      const uploaded = await upload("IMAGE", preview.file, productId);
+      if (uploaded) {
+        URL.revokeObjectURL(preview.previewUrl);
+        setPendingImages((old) => old.filter((item) => item.key !== preview.key));
+      } else {
+        setPendingImages((old) => old.map((item) => item.key === preview.key ? { ...item, status: "error" } : item));
+      }
     }
   }
   async function removeAsset(asset: AssetItem) {
@@ -671,6 +697,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                   value={values.features}
                   placeholder="Add one feature per line"
                   onChange={(event) => set("features", event.target.value)}
+                  onBlur={(event) => normalizeListField("features", event.currentTarget.value)}
                 />
                 <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Each line becomes a separate feature on your product page.</span>
               </label>
@@ -681,6 +708,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                   value={values.requirements}
                   placeholder="Add one requirement per line"
                   onChange={(event) => set("requirements", event.target.value)}
+                  onBlur={(event) => normalizeListField("requirements", event.currentTarget.value)}
                 />
                 <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Mention tools, accounts, or setup buyers need before using the product.</span>
               </label>
@@ -692,14 +720,14 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           <div className="space-y-5">
             <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
-                Cover image and screenshots <span className="font-normal text-muted-foreground">({assets.filter((asset) => asset.kind === "IMAGE").length}/6)</span>
+                Cover image and screenshots <span className="font-normal text-muted-foreground">({assets.filter((asset) => asset.kind === "IMAGE").length + pendingImages.length}/6)</span>
                 <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">Choose up to 6 images: one cover plus 5 extra screenshots. PNG, JPEG, WebP, or GIF · Up to 10 MB each. If you add only one image, only that image will appear.</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
                   multiple
                   accept="image/png,image/jpeg,image/webp,image/gif"
-                  disabled={productActionsDisabled || assets.filter((asset) => asset.kind === "IMAGE").length >= 6}
+                  disabled={productActionsDisabled || assets.filter((asset) => asset.kind === "IMAGE").length + pendingImages.length >= 6}
                   onChange={(event) => {
                     const files = Array.from(event.currentTarget.files ?? []);
                     event.currentTarget.value = "";
@@ -951,8 +979,23 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           </div>
         )}
 
-        {assets.filter((asset) => asset.kind === "IMAGE").length > 0 && (step === 2 || step === 6) && (
-          <div className="flex flex-wrap gap-3" aria-label="Uploaded product images">
+        {(pendingImages.length > 0 || assets.filter((asset) => asset.kind === "IMAGE").length > 0) && (step === 2 || step === 6) && (
+          <div className="flex flex-wrap gap-3" aria-label="Product image previews">
+            {pendingImages.map((image) => (
+              <div key={image.key} className="w-40 overflow-hidden rounded-xl border border-primary/30 bg-card shadow-sm">
+                <div className="relative aspect-[16/10] bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image.previewUrl} alt={`${image.file.name} preview`} className={`absolute inset-0 h-full w-full object-cover transition ${image.status === "uploading" ? "scale-105 opacity-60" : "opacity-75"}`} />
+                  <div className="absolute inset-0 flex items-center justify-center bg-[#0F4C5C]/20">
+                    {image.status === "uploading" ? <LoaderCircle className="size-7 animate-spin text-white" aria-label="Uploading" /> : <span className="rounded-full bg-destructive px-2 py-1 text-[10px] font-semibold text-white">Upload failed</span>}
+                  </div>
+                </div>
+                <div className="p-2.5">
+                  <span className="block truncate text-xs font-medium text-foreground" title={image.file.name}>{image.file.name}</span>
+                  <span className="mt-1 block text-[11px] text-muted-foreground">{image.status === "uploading" ? "Uploading preview…" : "Try selecting this image again."}</span>
+                </div>
+              </div>
+            ))}
             {assets.filter((asset) => asset.kind === "IMAGE").map((asset) => (
               <div key={asset.id} className="w-40 overflow-hidden rounded-xl border border-border bg-card">
                 <div className="relative aspect-[16/10] bg-muted">

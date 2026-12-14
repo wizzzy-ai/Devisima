@@ -9,6 +9,9 @@ import { ProductActions } from "@/components/seller/ProductActions";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatCurrencyAmount } from "@/lib/currency/config";
 
+// Seller listings must always reflect newly saved drafts and status changes.
+export const dynamic = "force-dynamic";
+
 export default async function SellerProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; categoryId?: string; sort?: string; page?: string }> }) {
   const user = await requireSeller();
   if (user.role !== "SELLER" || user.status !== "ACTIVE") redirect("/forbidden");
