@@ -215,7 +215,15 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
               className="mb-8 grid overflow-hidden rounded-[1.75rem] border bg-card shadow-sm md:grid-cols-2"
             >
               <Link href={`/products/${featuredProduct.slug}`} className="group relative min-h-60 bg-muted sm:min-h-80">
-                {featuredProduct.images[0] ? (
+                {featuredProduct.demoUrl ? (
+                  <WebsitePreview
+                    siteUrl={featuredProduct.demoUrl}
+                    title={featuredProduct.title}
+                    fallbackSrcs={featuredProduct.images}
+                    allowInteraction
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                ) : featuredProduct.images[0] ? (
                   <Image
                     src={featuredProduct.images[0]}
                     alt={`${featuredProduct.title} cover`}
@@ -223,12 +231,6 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                     unoptimized={!featuredProduct.images[0].startsWith("/api/products/assets/")}
                     sizes="(min-width: 768px) 50vw, 100vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                ) : featuredProduct.demoUrl ? (
-                  <WebsitePreview
-                    siteUrl={featuredProduct.demoUrl}
-                    title={featuredProduct.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
                 ) : (
                   <div className="flex h-full min-h-60 items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-accent/20 sm:min-h-80">
