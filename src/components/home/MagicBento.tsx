@@ -12,6 +12,72 @@ const DEFAULT_GLOW_COLOR = '15, 76, 92'; // Deep Teal RGB
 const MOBILE_BREAKPOINT = 768;
 
 type CategoryCard = { id: string; name: string; icon: string | null; count: number };
+const categoryIconFallbacks: Record<string, string> = {
+  "web applications": "Globe",
+  "mobile applications": "Smartphone",
+  "mobile apps": "Smartphone",
+  saas: "Cloud",
+  "e-commerce": "ShoppingBag",
+  ecommerce: "ShoppingBag",
+  "business systems": "Building2",
+  "admin dashboards": "LayoutDashboard",
+  apis: "Code2",
+  "ui kits": "Palette",
+  templates: "FileText",
+  "developer tools": "Wrench",
+  plugins: "Plug",
+  "ai tools": "Sparkles",
+  "social media community": "UsersRound",
+  "customer support": "Headphones",
+  "human resources": "UsersRound",
+  "health wellness": "HeartPulse",
+  "real estate property": "House",
+  "audio video animation": "Video",
+  "marketing seo": "Megaphone",
+  "finance accounting": "Calculator",
+  "education e learning": "GraduationCap",
+  "productivity automation": "Zap",
+  "security privacy": "ShieldCheck",
+  "data analytics": "BarChart3",
+  "cloud devops": "CloudCog",
+  "no code low code": "Blocks",
+  "wordpress cms": "PanelsTopLeft",
+};
+
+function resolveCategoryIcon(category: CategoryCard) {
+  const normalizedName = category.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const keywordFallback = normalizedName.includes("marketing") || normalizedName.includes("seo") ? "Megaphone"
+    : normalizedName.includes("finance") || normalizedName.includes("accounting") ? "Calculator"
+      : normalizedName.includes("education") || normalizedName.includes("learning") ? "GraduationCap"
+        : normalizedName.includes("productivity") || normalizedName.includes("automation") ? "Zap"
+          : normalizedName.includes("security") || normalizedName.includes("privacy") ? "ShieldCheck"
+            : normalizedName.includes("analytics") || normalizedName.includes("data") ? "BarChart3"
+              : normalizedName.includes("cloud") || normalizedName.includes("devops") ? "CloudCog"
+                : normalizedName.includes("no code") || normalizedName.includes("low code") ? "Blocks"
+                  : normalizedName.includes("wordpress") || normalizedName.includes("cms") ? "PanelsTopLeft"
+                    : normalizedName.includes("game") || normalizedName.includes("entertainment") ? "Gamepad2"
+    : normalizedName.includes("social") || normalizedName.includes("community") ? "UsersRound"
+      : normalizedName.includes("customer support") ? "Headphones"
+        : normalizedName.includes("human resources") ? "UsersRound"
+          : normalizedName.includes("health") || normalizedName.includes("wellness") ? "HeartPulse"
+            : normalizedName.includes("real estate") || normalizedName.includes("property") ? "House"
+              : normalizedName.includes("audio") || normalizedName.includes("video") || normalizedName.includes("animation") ? "Video"
+    : normalizedName.includes("commerce") ? "ShoppingBag"
+    : normalizedName.includes("mobile") ? "Smartphone"
+      : normalizedName.includes("web") ? "Globe"
+        : normalizedName.includes("dashboard") ? "LayoutDashboard"
+          : normalizedName.includes("api") ? "Code2"
+            : normalizedName.includes("plugin") ? "Plug"
+              : normalizedName.includes("template") ? "FileText"
+                : normalizedName.includes("developer") ? "Wrench"
+                  : normalizedName.includes("business") ? "Building2"
+                    : normalizedName.includes("ai") ? "Sparkles"
+                      : undefined;
+  const namedFallback = keywordFallback || categoryIconFallbacks[normalizedName]
+    || Object.entries(categoryIconFallbacks).find(([name]) => normalizedName.includes(name) || name.includes(normalizedName))?.[1];
+  const databaseIcon = category.icon && Icons[category.icon as keyof typeof Icons];
+  return ((namedFallback ? Icons[namedFallback as keyof typeof Icons] : undefined) || databaseIcon || Icons.Layers) as LucideIcon;
+}
 
 const createParticleElement = (x: number, y: number, color = DEFAULT_GLOW_COLOR) => {
   const el = document.createElement('div');
@@ -493,7 +559,7 @@ const MagicBento = ({
     description: `${cat.count} products available`,
     label: cat.icon,
     icon: cat.icon,
-    IconComponent: (cat.icon ? Icons[cat.icon as keyof typeof Icons] : undefined) as LucideIcon | undefined,
+    IconComponent: resolveCategoryIcon(cat),
   }));
   const gridRef = useRef<HTMLDivElement>(null);
   const isMobile = useMobileDetection();

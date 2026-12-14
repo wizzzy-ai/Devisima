@@ -21,9 +21,9 @@ export default function Home() {
         <Hero />
         <ScrollReveal><MarketplaceStats /></ScrollReveal>
         <ScrollReveal><FeaturedProducts /></ScrollReveal>
+        <ScrollReveal><NewProducts /></ScrollReveal>
         <ScrollReveal><CategoriesSection /></ScrollReveal>
         <ScrollReveal><PopularSolutions /></ScrollReveal>
-        <ScrollReveal><NewProducts /></ScrollReveal>
         <ScrollReveal><TopSellers /></ScrollReveal>
         <ScrollReveal><WhyDevisima /></ScrollReveal>
         <ScrollReveal><SocialUpdates /></ScrollReveal>
