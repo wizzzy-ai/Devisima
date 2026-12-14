@@ -15,37 +15,12 @@ function getPreviewUrls(siteUrl: string) {
     homePage.search = "";
     homePage.hash = "";
     const homePageUrl = homePage.toString();
-    const screenshotUrl = `https://api.microlink.io/?url=${encodeURIComponent(homePageUrl)}&screenshot=true&meta=false&embed=screenshot.url&waitUntil=load&waitForTimeout=8000`;
+    const waitForTimeout = isRender ? 50000 : 8000;
+    const screenshotUrl = `https://api.microlink.io/?url=${encodeURIComponent(homePageUrl)}&screenshot=true&meta=false&embed=screenshot.url&waitUntil=load&waitForTimeout=${waitForTimeout}`;
     return { targetUrl, homePageUrl, screenshotUrl, isRender };
   } catch {
     return null;
   }
-}
-
-function LiveWebsitePreview({ src, title, className }: { src: string; title: string; className: string }) {
-  const [loaded, setLoaded] = useState(false);
-
-  return (
-    <div className={`relative overflow-hidden ${className}`}>
-      {!loaded && (
-        <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-muted px-4 text-center text-sm text-muted-foreground">
-          Loading live preview...
-        </div>
-      )}
-      <iframe
-        src={src}
-        title={`${title} live website preview`}
-        className="absolute inset-0 h-full w-full border-0"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        sandbox="allow-forms allow-scripts allow-same-origin"
-        tabIndex={-1}
-        aria-hidden="true"
-        style={{ pointerEvents: "none" }}
-        onLoad={() => setLoaded(true)}
-      />
-    </div>
-  );
 }
 
 function InteractiveWebsitePreview({
@@ -87,7 +62,10 @@ function InteractiveWebsitePreview({
       <>
         <div role="region" aria-label={`${title} screenshots`} tabIndex={0} className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
           {screenshots.map((image, index) => <div key={image} className="relative h-full min-w-full snap-center bg-muted">
-            {failedScreenshots >= screenshots.length ? <LiveWebsitePreview src={src} title={title} className="absolute inset-0" /> : (
+            {failedScreenshots >= screenshots.length ? (sellerScreenshots.length > 0 ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={sellerScreenshots[0]} alt={`${title} seller screenshot`} className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" />
+            ) : <div role="status" className="absolute inset-0 flex items-center justify-center px-5 text-center text-sm font-medium text-[#65716b]">Website screenshot unavailable. Add a product screenshot to show buyers a preview.</div>) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={image} alt={`${title} screenshot ${index + 1}`} className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" onError={(event) => {
                 if (index === 0 && sellerScreenshots.length > 0 && event.currentTarget.dataset.fallbackTried !== "true") {
@@ -121,7 +99,7 @@ function InteractiveWebsitePreview({
               </div>
             </div>
             <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-[#e7ebe8] p-2 sm:p-4">
-              <iframe src={src} title={`${title} ${viewport} website preview`} className={`h-full shrink-0 border-0 bg-white shadow-xl transition-[width,border-radius] duration-200 ${viewport === "mobile" ? "w-[390px] max-w-full rounded-[1.75rem] border-[5px] border-[#202a27]" : "w-full rounded-lg"}`} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-forms allow-scripts allow-same-origin" />
+              <iframe src={src} title={`${title} interactive website preview`} className={`h-full shrink-0 border-0 bg-white shadow-xl transition-[width,border-radius] duration-200 ${viewport === "mobile" ? "w-[500px] max-w-full rounded-[3rem] border-[6px] border-[#202a27]" : "w-full rounded-lg"}`} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-forms allow-scripts allow-same-origin" />
             </div>
           </div>
         </div>, document.body)}
@@ -135,7 +113,6 @@ export function WebsitePreview({
   title,
   fallbackSrc,
   className,
-  preferLive = false,
   allowInteraction = false,
   fallbackSrcs,
 }: {
@@ -143,7 +120,6 @@ export function WebsitePreview({
   title: string;
   fallbackSrc?: string;
   className: string;
-  preferLive?: boolean;
   allowInteraction?: boolean;
   fallbackSrcs?: string[];
 }) {
@@ -152,12 +128,8 @@ export function WebsitePreview({
   const preview = getPreviewUrls(siteUrl);
   const [failed, setFailed] = useState(!preview);
 
-  if (preview && allowInteraction && !preferLive) {
+  if (preview && allowInteraction) {
     return <InteractiveWebsitePreview src={preview.targetUrl} title={title} screenshotUrl={preview.screenshotUrl} fallbackSrc={fallbackSrc} fallbackSrcs={fallbackSrcs} className={className} />;
-  }
-
-  if (preview && (preferLive || preview.isRender)) {
-    return <LiveWebsitePreview src={preview.targetUrl} title={title} className={className} />;
   }
 
   if (failed) {
@@ -169,9 +141,7 @@ export function WebsitePreview({
       // eslint-disable-next-line @next/next/no-img-element
       return <img src={effectiveFallback} alt={`${title} preview`} className={className} />;
     }
-    if (preview) {
-      return <LiveWebsitePreview src={preview.targetUrl} title={title} className={className} />;
-    }
+    if (preview) return <div className={`${className} flex items-center justify-center bg-muted p-4 text-center text-sm text-muted-foreground`}>Website screenshot unavailable. Add a product screenshot to show buyers a preview.</div>;
     return <div className={`${className} flex items-center justify-center bg-muted p-4 text-center text-sm text-muted-foreground`}>Website preview unavailable</div>;
   }
 

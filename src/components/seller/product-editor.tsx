@@ -781,7 +781,6 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                   title={values.title || "Product"}
                   fallbackSrc={assets.find((asset) => asset.kind === "IMAGE" && asset.isCover) ? `/api/products/assets/${assets.find((asset) => asset.kind === "IMAGE" && asset.isCover)!.id}` : undefined}
                   className="h-72 w-full bg-card object-cover sm:h-96"
-                  preferLive
                 />
               </div>
             )}
