@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
-import { finalizePrivateAssetUpload, hashPrivateAsset, isDirectPrivateUploadEnabled, PrivateAssetInputError, removePrivateAsset, savePrivateAsset } from "@/lib/products/private-storage";
+import { finalizePrivateAssetUpload, hashPrivateAsset, isDirectPrivateUploadEnabled, PrivateAssetInputError, readProductAsset, removePrivateAsset, savePrivateAsset } from "@/lib/products/private-storage";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
@@ -24,7 +24,10 @@ export async function POST(request: Request, { params }: Context) {
   const { id } = await params;
   const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, include: { _count: { select: { assets: true } } } });
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
-  if (["PENDING_REVIEW", "ARCHIVED"].includes(product.status)) return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
+  if (product.status === "ARCHIVED") return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
+  if (product.status === "PENDING_REVIEW") {
+    await db.product.update({ where: { id }, data: { status: "DRAFT", publishedAt: null, moderationNotes: null } });
+  }
   const directFinalize = request.headers.get("content-type")?.includes("application/json") === true;
   if (!directFinalize) {
     try {
@@ -57,6 +60,7 @@ export async function POST(request: Request, { params }: Context) {
   if (!limit.allowed) return NextResponse.json({ message: "Too many uploads. Please try again later." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
 
   let stored: Awaited<ReturnType<typeof savePrivateAsset>>;
+  let imageData: Uint8Array | null = null;
   let contentHash: string | null = null;
   try {
     if (directFinalize && parsed?.success) {
@@ -72,6 +76,15 @@ export async function POST(request: Request, { params }: Context) {
     }
     console.error("Private product upload finalization failed", error);
     return NextResponse.json({ message: "The upload could not be verified. Please try again." }, { status: 503 });
+  }
+  if (kind === "IMAGE") {
+    try {
+      imageData = stored.fileData ?? await readProductAsset({ storageKey: stored.storageKey, fileData: null });
+    } catch (error) {
+      await removePrivateAsset(stored.storageKey).catch((cleanupError) => console.error("Failed to remove product image after database read failure", cleanupError));
+      console.error("Product image could not be read for database storage", error);
+      return NextResponse.json({ message: "The image could not be prepared for storage. Please try again." }, { status: 503 });
+    }
   }
   if (kind === "FILE") {
     try {
@@ -109,7 +122,7 @@ export async function POST(request: Request, { params }: Context) {
         const alreadyHasCover = await tx.productAsset.count({ where: { productId: id, kind: "IMAGE", isCover: true } });
         const isCover = (directFinalize && parsed?.success ? parsed.data.isCover : form?.get("isCover") === "true") || alreadyHasCover === 0;
         if (isCover) await tx.productAsset.updateMany({ where: { productId: id, kind: "IMAGE" }, data: { isCover: false } });
-        const created = await tx.productAsset.create({ data: { productId: id, kind, ...stored, isCover } });
+        const created = await tx.productAsset.create({ data: { productId: id, kind, ...stored, storageKey: null, fileData: imageData, isCover } });
         const images = await tx.productAsset.findMany({ where: { productId: id, kind: "IMAGE" }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], select: { id: true } });
         await tx.product.update({ where: { id }, data: { images: images.map((image) => `/api/products/assets/${image.id}`), ...(currentProduct.status === "PUBLISHED" ? { status: "PENDING_REVIEW", publishedAt: null } : {}) } });
         return created;
@@ -120,7 +133,8 @@ export async function POST(request: Request, { params }: Context) {
       }
       if (currentProduct.status === "PUBLISHED") await tx.product.update({ where: { id }, data: { status: "PENDING_REVIEW", publishedAt: null } });
       return created;
-    });
+    }, { maxWait: 15000, timeout: 60000 });
+    if (kind === "IMAGE") await removePrivateAsset(stored.storageKey).catch((error) => console.error("Stored database image but could not remove temporary object", error));
     return NextResponse.json({ asset: { id: asset.id, kind: asset.kind, fileName: asset.fileName, mimeType: asset.mimeType, sizeBytes: asset.sizeBytes, isCover: asset.isCover } }, { status: 201 });
   } catch (error) {
     let cleanupFailed = false;

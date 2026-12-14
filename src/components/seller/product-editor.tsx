@@ -59,8 +59,9 @@ function uploadWithProgress(
 export function ProductEditor({ categories, product, initialStep = 0 }: { categories: Category[]; product?: EditableProduct; initialStep?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [imageUploadsPending, setImageUploadsPending] = useState(false);
   const [draftSavePending, setDraftSavePending] = useState(false);
-  const productActionsDisabled = busy || draftSavePending;
+  const productActionsDisabled = busy || draftSavePending || imageUploadsPending;
   const [message, setMessage] = useState("");
   const [zipUploadProgress, setZipUploadProgress] = useState<ZipUploadProgress | null>(null);
   const [pendingReview, setPendingReview] = useState(product?.status === "PENDING_REVIEW");
@@ -315,19 +316,25 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       status: "uploading" as const,
     }));
     setPendingImages((old) => [...old, ...previews]);
+    setImageUploadsPending(true);
     const productId = id || (await save(false)) || "";
     if (!productId) {
       setPendingImages((old) => old.map((item) => previews.some((preview) => preview.key === item.key) ? { ...item, status: "error" } : item));
+      setImageUploadsPending(false);
       return;
     }
-    for (const preview of previews) {
-      const uploaded = await upload("IMAGE", preview.file, productId);
-      if (uploaded) {
-        URL.revokeObjectURL(preview.previewUrl);
-        setPendingImages((old) => old.filter((item) => item.key !== preview.key));
-      } else {
-        setPendingImages((old) => old.map((item) => item.key === preview.key ? { ...item, status: "error" } : item));
-      }
+    try {
+      await Promise.all(previews.map(async (preview) => {
+        const uploaded = await upload("IMAGE", preview.file, productId);
+        if (uploaded) {
+          URL.revokeObjectURL(preview.previewUrl);
+          setPendingImages((old) => old.filter((item) => item.key !== preview.key));
+        } else {
+          setPendingImages((old) => old.map((item) => item.key === preview.key ? { ...item, status: "error" } : item));
+        }
+      }));
+    } finally {
+      setImageUploadsPending(false);
     }
   }
   async function removeAsset(asset: AssetItem) {
@@ -558,13 +565,18 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
 
           <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <p className="text-sm text-muted-foreground">Your listing won’t be visible to buyers until it’s approved.</p>
-            <Link
-              href="/seller/products"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-            >
-              Go to My Products
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setPendingReview(false)} className="inline-flex items-center justify-center rounded-xl border border-primary px-5 py-3 text-sm font-semibold text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+                Edit product
+              </button>
+              <Link
+                href="/seller/products"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+              >
+                Go to My Products
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>

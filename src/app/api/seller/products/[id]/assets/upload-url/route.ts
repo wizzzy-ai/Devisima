@@ -21,8 +21,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, select: { id: true, status: true } });
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
-  if (["PENDING_REVIEW", "ARCHIVED"].includes(product.status)) {
+  if (product.status === "ARCHIVED") {
     return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
+  }
+  if (product.status === "PENDING_REVIEW") {
+    await db.product.update({ where: { id }, data: { status: "DRAFT", publishedAt: null, moderationNotes: null } });
   }
   const parsed = uploadRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });

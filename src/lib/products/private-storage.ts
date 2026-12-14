@@ -215,6 +215,10 @@ export async function finalizePrivateAssetUpload(
     await removePrivateAsset(claims.key);
     throw new PrivateAssetInputError(claims.kind === "IMAGE" ? "Upload a valid image that matches its declared format." : "Upload a valid .zip product file.");
   }
+  const imageData = claims.kind === "IMAGE"
+    ? await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: claims.key })).then((response) => response.Body ? response.Body.transformToByteArray() : null)
+    : null;
+  if (claims.kind === "IMAGE" && !imageData) throw new PrivateAssetInputError("The uploaded image could not be read. Please try again.");
 
   const extension = claims.key.slice(claims.key.lastIndexOf(".") + 1);
   const storageKey = claims.key.slice("pending/".length);
@@ -234,6 +238,7 @@ export async function finalizePrivateAssetUpload(
     mimeType: detectedMime,
     sizeBytes: head.ContentLength,
     fileName: sanitizePrivateAssetFileName(claims.fileName, extension),
+    fileData: imageData as Uint8Array<ArrayBuffer> | null,
   };
 }
 
@@ -270,7 +275,7 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
     await mkdir(storageRoot, { recursive: true });
     await writeFile(safeStoredPath(storageKey), bytes, { flag: "wx", mode: 0o600 });
   }
-  return { storageKey, mimeType, sizeBytes: file.size, fileName: sanitizePrivateAssetFileName(file.name, extension) };
+  return { storageKey, mimeType, sizeBytes: file.size, fileName: sanitizePrivateAssetFileName(file.name, extension), fileData: kind === "IMAGE" ? bytes as unknown as Uint8Array<ArrayBuffer> : null };
 }
 
 export async function readPrivateAsset(storageKey: string) {

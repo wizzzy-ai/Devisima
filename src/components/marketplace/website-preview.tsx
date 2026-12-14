@@ -64,9 +64,9 @@ function InteractiveWebsitePreview({
   className: string;
 }) {
   const [viewport, setViewport] = useState<"closed" | "desktop" | "mobile">("closed");
-  const [screenshotFailed, setScreenshotFailed] = useState(false);
+  const [failedScreenshots, setFailedScreenshots] = useState(0);
   const sellerScreenshots = [...new Set([...(fallbackSrcs ?? []), ...(fallbackSrc ? [fallbackSrc] : [])])];
-  const screenshots = sellerScreenshots.length ? sellerScreenshots : [screenshotUrl];
+  const screenshots = [...new Set([screenshotUrl, ...sellerScreenshots])];
 
   useEffect(() => {
     if (viewport === "closed") return;
@@ -87,9 +87,18 @@ function InteractiveWebsitePreview({
       <>
         <div role="region" aria-label={`${title} screenshots`} tabIndex={0} className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
           {screenshots.map((image, index) => <div key={image} className="relative h-full min-w-full snap-center bg-muted">
-            {!sellerScreenshots.length && screenshotFailed ? <div role="status" className="absolute inset-0 flex items-center justify-center px-5 text-center text-sm font-medium text-[#65716b]">Website screenshot unavailable. Open the preview to view the live site.</div> : (
+            {failedScreenshots >= screenshots.length ? <LiveWebsitePreview src={src} title={title} className="absolute inset-0" /> : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={image} alt={`${title} screenshot ${index + 1}`} className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { if (sellerScreenshots.length) event.currentTarget.style.display = "none"; else setScreenshotFailed(true); }} />
+              <img src={image} alt={`${title} screenshot ${index + 1}`} className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" onError={(event) => {
+                if (index === 0 && sellerScreenshots.length > 0 && event.currentTarget.dataset.fallbackTried !== "true") {
+                  event.currentTarget.dataset.fallbackTried = "true";
+                  event.currentTarget.src = sellerScreenshots[0];
+                  event.currentTarget.alt = `${title} seller screenshot`;
+                  return;
+                }
+                event.currentTarget.style.display = "none";
+                setFailedScreenshots((count) => count + 1);
+              }} />
             )}
           </div>)}
         </div>
