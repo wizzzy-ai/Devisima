@@ -22,7 +22,6 @@ export async function SellerFollowers({ sellerId }: { sellerId: string }) {
           select: {
             id: true,
             name: true,
-            email: true,
             image: true,
             createdAt: true,
           },
@@ -66,7 +65,7 @@ export async function SellerFollowers({ sellerId }: { sellerId: string }) {
           </div>
           <h3 className="mt-4 text-lg font-semibold text-foreground">No followers yet</h3>
           <p className="mt-2 text-sm text-muted-foreground max-w-sm">
-            Share your store and products to attract more followers. When people follow your store, they'll see your new products in their feed.
+            Share your store and products to attract more followers. When people follow your store, they&apos;ll see your new products in their feed.
           </p>
         </div>
       ) : (
@@ -97,7 +96,6 @@ export async function SellerFollowers({ sellerId }: { sellerId: string }) {
                     <span className="text-xs text-muted-foreground">•</span>
                     <p className="text-xs text-muted-foreground">Joined {joinedDate}</p>
                   </div>
-                  <p className="text-sm text-muted-foreground truncate">{follower.email}</p>
                   <p className="text-xs text-muted-foreground mt-1">Started following {followedDate}</p>
                 </div>
 

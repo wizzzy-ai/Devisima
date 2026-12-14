@@ -9,6 +9,7 @@ import { RecommendedProducts } from "@/components/dashboard/recommended-products
 import { BecomeSellerCTA } from "@/components/dashboard/become-seller-cta";
 import { SellerOverview } from "@/components/dashboard/seller-overview";
 import { SellerQuickActions } from "@/components/dashboard/seller-quick-actions";
+import { FollowedShops } from "@/components/dashboard/FollowedShops";
 import { getBuyerAnalytics } from "@/lib/analytics";
 import { ShoppingBag, Download, Heart, MessageSquare, Wallet } from "lucide-react";
 import type { Metadata } from "next";
@@ -91,6 +92,10 @@ export default async function DashboardPage() {
           </div>
 
           <RecommendedProducts />
+
+          <div className="mt-8">
+            <FollowedShops />
+          </div>
 
           <div className="mt-8">
             <BecomeSellerCTA />

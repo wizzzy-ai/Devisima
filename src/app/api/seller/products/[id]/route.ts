@@ -102,6 +102,10 @@ export async function DELETE(_request: Request, { params }: Context) {
         return { kind: "HAS_HISTORY" as const };
       }
 
+      // Delete asset rows explicitly so database-stored image bytes are removed
+      // even if the database cascade is unavailable in an older environment.
+      await tx.productAsset.deleteMany({ where: { productId: id } });
+
       const deleted = await tx.product.deleteMany({
         where: {
           id,

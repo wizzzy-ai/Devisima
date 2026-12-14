@@ -106,8 +106,12 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
         </Link>
 
         {/* Store Header */}
-        <section className="relative isolate overflow-hidden rounded-[2rem] border border-border bg-gradient-to-br from-[#0F4C5C] to-[#174c43] text-white sm:p-9">
+        <section className="relative isolate overflow-hidden rounded-[2rem] border border-[#2b7776]/50 bg-[#082f3a] text-white shadow-[0_24px_70px_-35px_rgba(15,76,92,.7)]">
           <div aria-hidden="true" className="absolute inset-x-0 top-0 z-20 h-1" style={{ backgroundColor: accentColor }} />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full border-[42px] border-[#35D0BA]/15" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 left-1/3 h-96 w-96 rounded-full bg-[#35D0BA]/10 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:linear-gradient(rgba(255,255,255,.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:42px_42px]" />
+          <div aria-hidden="true" className="absolute bottom-8 right-8 hidden rotate-90 text-[10px] font-bold uppercase tracking-[0.45em] text-white/35 lg:block">DEVISIMA / STORE</div>
           {/* Custom Banner */}
           {seller.storeBanner && (
             <div className="absolute inset-0 opacity-30">
@@ -116,12 +120,12 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0F4C5C]/50 to-[#0F4C5C]" />
 
-          <div className="relative z-10 flex flex-col gap-6 p-6 sm:p-9">
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+          <div className="relative z-10 flex flex-col gap-8 p-5 sm:p-9 lg:p-12">
+            <div className="flex flex-col gap-7 sm:flex-row sm:items-center">
               {/* Store Logo */}
               <div
                 style={{ borderColor: accentColor }}
-                className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.75rem] border-2 bg-white/10 text-2xl font-bold text-white shadow-xl sm:h-28 sm:w-28"
+                className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[2rem] border-2 bg-white/10 text-2xl font-bold text-white shadow-[0_15px_35px_rgba(0,0,0,.25)] ring-4 ring-white/5 sm:h-32 sm:w-32"
               >
                 {logoImage ? (
                   <Image src={logoImage} alt={`${displayName}'s logo`} width={112} height={112} unoptimized className="h-full w-full object-cover" />
@@ -133,26 +137,24 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
               {/* Store Info */}
               <div className="min-w-0 flex-1">
                 {seller.storeCategory && (
-                  <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-white/70">
+                  <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#b9f5e8]">
                     <Store className="h-4 w-4" /> {seller.storeCategory}
                   </p>
                 )}
-                <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{displayName}</h1>
+                <h1 className="mt-3 text-3xl font-bold tracking-[-0.04em] sm:text-5xl">{displayName}</h1>
                 {seller.storeDescription && (
                   <p className="mt-2 text-sm text-white/90 max-w-2xl">{seller.storeDescription}</p>
                 )}
-                <p className="mt-2 text-xs text-white/60">Sharing digital products on Devisima since {joined}</p>
+                <p className="mt-3 text-xs text-white/60">Independent creator · Sharing digital products on Devisima since {joined}</p>
               </div>
 
               {/* Follow Button */}
-              {currentUser?.id !== seller.id && (
-                <FollowStoreButton sellerId={seller.id} isFollowing={!!isFollowing} followerCount={followerCount} />
-              )}
+              {currentUser?.id !== seller.id && <div className="sm:ml-auto"><FollowStoreButton sellerId={seller.id} isFollowing={!!isFollowing} followerCount={followerCount} /></div>}
             </div>
 
             {/* Store Stats */}
             <div className="flex flex-wrap gap-4 sm:gap-6">
-              <div style={{ borderColor: `${accentColor}66` }} className="flex items-center gap-3 rounded-2xl border bg-white/5 px-4 py-3">
+              <div style={{ borderColor: `${accentColor}66` }} className="flex min-w-[10.5rem] items-center gap-3 rounded-2xl border bg-white/[0.08] px-4 py-3 backdrop-blur-sm">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white">
                   <Package className="h-5 w-5" />
                 </span>
@@ -161,7 +163,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                   <p className="text-xs text-white/70">Published product{products.length === 1 ? "" : "s"}</p>
                 </div>
               </div>
-              <div style={{ borderColor: `${accentColor}66` }} className="flex items-center gap-3 rounded-2xl border bg-white/5 px-4 py-3">
+              <div style={{ borderColor: `${accentColor}66` }} className="flex min-w-[10.5rem] items-center gap-3 rounded-2xl border bg-white/[0.08] px-4 py-3 backdrop-blur-sm">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white">
                   <Users className="h-5 w-5" />
                 </span>
@@ -170,7 +172,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                   <p className="text-xs text-white/70">Follower{followerCount === 1 ? "" : "s"}</p>
                 </div>
               </div>
-              <div style={{ borderColor: `${accentColor}66` }} className="flex items-center gap-3 rounded-2xl border bg-white/5 px-4 py-3">
+              <div style={{ borderColor: `${accentColor}66` }} className="flex min-w-[10.5rem] items-center gap-3 rounded-2xl border bg-white/[0.08] px-4 py-3 backdrop-blur-sm">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white">
                   <Star className="h-5 w-5" />
                 </span>
@@ -179,7 +181,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                   <p className="text-xs text-white/70">{totalReviews} review{totalReviews === 1 ? "" : "s"}</p>
                 </div>
               </div>
-              <div style={{ borderColor: `${accentColor}66` }} className="flex items-center gap-3 rounded-2xl border bg-white/5 px-4 py-3">
+              <div style={{ borderColor: `${accentColor}66` }} className="flex min-w-[10.5rem] items-center gap-3 rounded-2xl border bg-white/[0.08] px-4 py-3 backdrop-blur-sm">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white">
                   <Package className="h-5 w-5" />
                 </span>
@@ -193,15 +195,15 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
         </section>
 
         {/* Navigation Tabs */}
-        <nav aria-label="Store sections" className="mt-8 border-b border-border">
-          <div className="flex gap-8">
-            <a href="#products" style={{ borderColor: accentColor }} className="border-b-2 pb-4 text-sm font-semibold text-primary">
+        <nav aria-label="Store sections" className="mt-8 rounded-2xl border border-border bg-card p-2 shadow-sm">
+          <div className="flex gap-1 overflow-x-auto">
+            <a href="#products" style={{ backgroundColor: `${accentColor}18`, color: accentColor }} className="rounded-xl px-4 py-2.5 text-sm font-semibold">
               Products
             </a>
-            <a href="#about" className="border-b-2 border-transparent pb-4 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+            <a href="#about" className="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground">
               About
             </a>
-            <a href="#reviews" className="border-b-2 border-transparent pb-4 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+            <a href="#reviews" className="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground">
               Reviews
             </a>
           </div>
@@ -308,7 +310,7 @@ export default async function PublicSellerProfilePage({ params }: { params: Prom
                 <Package className="h-6 w-6" />
               </span>
               <h3 className="mt-4 text-lg font-semibold text-foreground">No published products yet</h3>
-              <p className="mt-2 text-sm text-muted-foreground">This seller's products will appear here when they're published.</p>
+              <p className="mt-2 text-sm text-muted-foreground">This seller&apos;s products will appear here when they&apos;re published.</p>
               <Link href="/marketplace" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">
                 Browse marketplace <ArrowUpRight className="h-4 w-4" />
               </Link>

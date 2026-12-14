@@ -20,6 +20,7 @@ import {
   Settings,
   User,
   HelpCircle,
+  Users,
   LogOut,
   X,
 } from "lucide-react";
@@ -49,6 +50,7 @@ export function DashboardSidebar({ user, isMobile = false, onClose }: DashboardS
     { name: "Purchases", href: "/purchases", icon: ShoppingBag },
     { name: "Downloads", href: "/downloads", icon: Download },
     { name: "Wishlist", href: "/wishlist", icon: Heart },
+    { name: "Following", href: "/following", icon: Users },
     { name: "Reviews", href: "/reviews", icon: MessageSquare },
   ];
 

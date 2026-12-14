@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowUpRight, Store, Package, Users, ExternalLink, Trash2 } from "lucide-react";
+import { Package, Users, ExternalLink } from "lucide-react";
 import { db } from "@/lib/db/prisma";
 import { requireAuth } from "@/lib/auth/guards";
+import { UnfollowShopButton } from "./UnfollowShopButton";
 
 export async function FollowedShops() {
   const user = await requireAuth();
@@ -44,7 +45,7 @@ export async function FollowedShops() {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-6">
+    <div id="following" className="rounded-2xl border border-border bg-card p-6">
       <div className="mb-5 flex items-center justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Following</p>
@@ -78,14 +79,7 @@ export async function FollowedShops() {
                     <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{shop.seller.storeDescription}</p>
                   )}
                 </div>
-                <form action={`/api/sellers/${shop.sellerId}/follow`} method="DELETE">
-                  <button
-                    type="submit"
-                    className="shrink-0 text-xs font-medium text-muted-foreground hover:text-destructive transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </form>
+                <UnfollowShopButton sellerId={shop.sellerId} />
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
