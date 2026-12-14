@@ -1,6 +1,18 @@
 import MagicBento from "./MagicBento";
+import { db } from "@/lib/db/prisma";
 
-export function CategoriesSection() {
+export async function CategoriesSection() {
+  const categories = await db.category.findMany({
+    where: { isActive: true },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      icon: true,
+      _count: { select: { products: { where: { status: "PUBLISHED", adminRestrictedAt: null } } } },
+    },
+  });
+
   return (
     <section className="py-16 md:py-24 bg-muted/30">
       <div className="container mx-auto px-4">
@@ -15,6 +27,7 @@ export function CategoriesSection() {
 
         <div className="flex justify-center">
           <MagicBento
+            categories={categories.map((category) => ({ id: category.id, name: category.name, icon: category.icon, count: category._count.products }))}
             textAutoHide={true}
             enableStars={true}
             enableSpotlight={true}

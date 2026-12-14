@@ -3,7 +3,6 @@
 import { useRef, useEffect, useCallback, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { gsap } from 'gsap';
 import './MagicBento.css';
-import { categories } from '@/data/categories';
 import * as Icons from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -12,14 +11,7 @@ const DEFAULT_SPOTLIGHT_RADIUS = 300;
 const DEFAULT_GLOW_COLOR = '15, 76, 92'; // Deep Teal RGB
 const MOBILE_BREAKPOINT = 768;
 
-const cardData = categories.map((cat) => ({
-  color: '#F7F5EF', // Warm Ivory
-  title: cat.name,
-  description: `${cat.count} products available`,
-  label: cat.icon,
-  icon: cat.icon,
-  IconComponent: Icons[cat.icon as keyof typeof Icons] as LucideIcon
-}));
+type CategoryCard = { id: string; name: string; icon: string | null; count: number };
 
 const createParticleElement = (x: number, y: number, color = DEFAULT_GLOW_COLOR) => {
   const el = document.createElement('div');
@@ -467,6 +459,7 @@ const useMobileDetection = () => {
 };
 
 type MagicBentoProps = {
+  categories: CategoryCard[];
   textAutoHide?: boolean;
   enableStars?: boolean;
   enableSpotlight?: boolean;
@@ -481,6 +474,7 @@ type MagicBentoProps = {
 };
 
 const MagicBento = ({
+  categories,
   textAutoHide = true,
   enableStars = true,
   enableSpotlight = true,
@@ -493,6 +487,14 @@ const MagicBento = ({
   clickEffect = true,
   enableMagnetism = true
 }: MagicBentoProps) => {
+  const cardData = categories.map((cat) => ({
+    color: '#F7F5EF',
+    title: cat.name,
+    description: `${cat.count} products available`,
+    label: cat.icon,
+    icon: cat.icon,
+    IconComponent: (cat.icon ? Icons[cat.icon as keyof typeof Icons] : undefined) as LucideIcon | undefined,
+  }));
   const gridRef = useRef<HTMLDivElement>(null);
   const isMobile = useMobileDetection();
   const shouldDisableAnimations = disableAnimations || isMobile;
