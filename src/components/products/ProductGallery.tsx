@@ -65,7 +65,7 @@ export function ProductGallery({
         {selected && !imageFailed ? (
           <Image src={selected.src} alt={selected.alt} fill unoptimized={!selected.src.startsWith("/api/products/assets/")} priority sizes="(max-width: 1024px) 100vw, 60vw" className={selected.isCover ? "object-fill" : "object-contain"} onError={() => setImageFailed(true)} />
         ) : demoUrl ? (
-          <WebsitePreview siteUrl={demoUrl} title={title} className="h-full w-full object-cover" />
+          <WebsitePreview siteUrl={demoUrl} title={title} allowInteraction className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[#66756b]">
             <ImageOff className="h-9 w-9 text-[#0F4C5C]/60" />
@@ -79,7 +79,7 @@ export function ProductGallery({
             <button type="button" onClick={() => select(selectedIndex + 1)} aria-label="Next image" className="absolute right-3 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/80 bg-white/90 text-[#163b35] shadow transition hover:bg-white"><ChevronRight className="h-5 w-5" /></button>
           </>
         )}
-        {(demoUrl || videoUrl) && <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
+        {(demoUrl || videoUrl) && <div className="absolute bottom-3 right-3 flex flex-wrap justify-end gap-2">
           {demoUrl && <a href={demoUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-[#0F4C5C] px-3 py-2 text-xs font-semibold text-white shadow">Open live demo <span aria-hidden="true">↗</span></a>}
           {videoUrl && <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-xs font-semibold text-[#173d36] shadow"><Play className="h-3.5 w-3.5" /> Watch video</a>}
         </div>}

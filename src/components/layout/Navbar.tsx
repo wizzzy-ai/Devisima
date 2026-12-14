@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import deviIcon from "../../../picture logo/devi icon.png";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -229,12 +230,11 @@ export function Navbar() {
       >
         <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-4">
-            <Link href="/" className="flex shrink-0 items-center gap-2" onClick={closeMobileMenu}>
+            <Link href="/" className="flex shrink-0 items-center" onClick={closeMobileMenu}>
               <Image src="/logo.png" alt="Devisima" width={160} height={48} className="h-8 w-auto sm:h-10" />
-              {isDashboard && <span className="hidden text-sm font-medium text-muted-foreground sm:inline">Dashboard</span>}
             </Link>
 
-            <div className="hidden min-w-0 flex-1 items-center justify-center gap-3 xl:flex">
+            <div className="hidden min-w-0 flex-1 items-center justify-center gap-1 xl:flex 2xl:gap-3">
               {navLinks.map((link) => {
                 const Icon = navIcons[link.name];
                 const isActive = isCurrentLink(link.href);
@@ -243,7 +243,7 @@ export function Navbar() {
                     key={link.name}
                     href={link.href}
                     aria-current={isActive ? "page" : undefined}
-                    className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    className={`inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary 2xl:gap-2 2xl:px-3 ${
                       isActive ? "text-primary" : "text-muted-foreground hover:text-primary"
                     }`}
                   >
@@ -255,6 +255,29 @@ export function Navbar() {
             </div>
 
             <div className="flex shrink-0 items-center gap-0 sm:gap-2">
+              <Link
+                href="/ai"
+                onClick={closeMobileMenu}
+                aria-label="Devi AI"
+                aria-current={pathname === "/ai" ? "page" : undefined}
+                className="group/devi relative mr-1 block size-10 shrink-0 rounded hover:z-10 focus-visible:z-10 focus-visible:outline-none"
+              >
+                <span className="absolute inset-y-0 right-0 w-10 overflow-hidden rounded border-2 border-[#0F4C5C] bg-white shadow-[4px_4px_0_#0F4C5C] transition-[width,background-color] duration-200 ease-out group-hover/devi:w-32 group-hover/devi:bg-[#f7f8f6] group-focus-visible/devi:w-32 group-focus-visible/devi:ring-2 group-focus-visible/devi:ring-primary group-focus-visible/devi:ring-offset-2 group-aria-[current=page]/devi:bg-[#edf6f4] motion-reduce:transition-none">
+                  <span className="absolute inset-y-0 right-0 grid w-9 place-items-center transition-opacity duration-150 group-hover/devi:opacity-0 group-focus-visible/devi:opacity-0 motion-reduce:transition-none">
+                    <span className="relative block size-7 overflow-hidden rounded-[3px]">
+                      <Image src={deviIcon} alt="" fill sizes="54px" className="scale-[1.28] object-cover" />
+                    </span>
+                  </span>
+                  <Image
+                    src="/devi-ai-logo.png"
+                    alt=""
+                    width={162}
+                    height={54}
+                    loading="eager"
+                    className="absolute top-1/2 left-1/2 h-auto w-[10.125rem] max-w-none -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity delay-75 duration-150 group-hover/devi:opacity-100 group-focus-visible/devi:opacity-100 motion-reduce:transition-none"
+                  />
+                </span>
+              </Link>
               {isSignedIn && <NotificationBell />}
               {isSignedIn && role !== "ADMIN" && (
                 <Link

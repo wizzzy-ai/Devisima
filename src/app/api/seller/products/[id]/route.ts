@@ -52,7 +52,7 @@ export async function PATCH(request: Request, { params }: Context) {
       tags: parsed.data.tags,
       requirements: parsed.data.requirements,
       demoUrl: nullable(parsed.data.demoUrl),
-      githubUrl: nullable(parsed.data.githubUrl),
+      githubUrl: parsed.data.githubUrl === undefined ? undefined : nullable(parsed.data.githubUrl),
       videoUrl: nullable(parsed.data.videoUrl),
       documentationUrl: nullable(parsed.data.documentationUrl),
       documentationSummary: parsed.data.documentationSummary === undefined ? undefined : nullable(parsed.data.documentationSummary),

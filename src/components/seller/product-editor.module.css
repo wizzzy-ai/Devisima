@@ -1,0 +1,150 @@
+.saveDraft {
+  --fuse-ease-out: cubic-bezier(.23, 1, .32, 1);
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-height: 2.75rem;
+  isolation: isolate;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 160ms ease, transform 160ms var(--fuse-ease-out);
+}
+
+.saveDraft:active:not(:disabled) {
+  transform: scale(.97);
+}
+
+.saveFace {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  white-space: nowrap;
+  opacity: 0;
+  filter: blur(2px);
+  visibility: hidden;
+  transition:
+    opacity var(--fuse-crossfade) ease,
+    filter var(--fuse-crossfade) ease,
+    visibility 0s linear var(--fuse-crossfade);
+}
+
+.saveDraft[data-save-state="idle"] [data-face="idle"],
+.saveDraft[data-save-state="armed"] [data-face="armed"],
+.saveDraft[data-save-state="saving"] [data-face="saving"],
+.saveDraft[data-save-state="saved"] [data-face="saved"] {
+  opacity: 1;
+  filter: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.saveDraft[data-save-state="armed"],
+.saveDraft[data-save-state="saved"] {
+  color: var(--primary);
+}
+
+.undoIcon {
+  transform: rotate(-70deg);
+  transition: transform var(--fuse-crossfade) var(--fuse-ease-out);
+}
+
+.saveDraft[data-save-state="armed"] .undoIcon {
+  transform: rotate(0);
+}
+
+.saveRim {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--primary) 30%, transparent));
+  transition: opacity var(--fuse-crossfade) ease;
+}
+
+.saveRim rect {
+  x: calc(var(--fuse-stroke) / 2);
+  y: calc(var(--fuse-stroke) / 2);
+  width: calc(100% - var(--fuse-stroke));
+  height: calc(100% - var(--fuse-stroke));
+  rx: calc(var(--radius) * 1.4 - var(--fuse-stroke) / 2);
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: var(--fuse-stroke);
+  stroke-linecap: round;
+}
+
+.saveDraft[data-save-state="armed"] .saveRim,
+.saveDraft[data-save-state="saving"] .saveRim,
+.saveDraft[data-save-state="saved"] .saveRim {
+  opacity: 1;
+}
+
+.saveDraft[data-save-state="saving"] .saveRim rect {
+  stroke-dasharray: .24 .76;
+  animation: save-fuse 1.2s linear infinite;
+}
+
+.saveDraft[data-save-state="armed"] .saveRim rect {
+  stroke-dasharray: 1;
+}
+
+.saveDraft[data-instant] .saveFace,
+.saveDraft[data-instant] .saveRim,
+.saveDraft[data-instant] .undoIcon {
+  transition: none;
+}
+
+@keyframes save-fuse {
+  to { stroke-dashoffset: -1; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .saveDraft:not(:disabled):hover {
+    background-color: var(--muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saveDraft,
+  .saveFace,
+  .saveRim,
+  .undoIcon {
+    transition: none;
+  }
+
+  .saveFace {
+    filter: none;
+  }
+
+  .saveDraft:active:not(:disabled),
+  .undoIcon {
+    transform: none;
+  }
+
+  .saveDraft[data-save-state="saving"] .saveRim rect {
+    animation: none;
+    stroke-dasharray: none;
+  }
+
+  .saveDraft[data-save-state="armed"] .saveRim rect {
+    stroke-dasharray: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .saveDraft {
+    border-color: currentColor;
+  }
+}
+
+@media (forced-colors: active) {
+  .saveRim rect {
+    stroke: Highlight;
+  }
+}

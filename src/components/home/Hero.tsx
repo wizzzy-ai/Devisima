@@ -1,94 +1,59 @@
-import { ArrowRight, Search, Star } from "lucide-react";
-import Ferrofluid from "./Ferrofluid";
-import Lanyard from "@/components/Lanyard";
-import { HomeIntroductionVideoTrigger } from "@/components/home/HomeIntroductionVideo";
+import Link from "next/link";
+import { ArrowRight, Search, Sparkles } from "lucide-react";
 
 export function Hero() {
   return (
-    <section className="relative isolate overflow-hidden bg-[#f7f8ee] text-[#122f2b]">
-      <div className="absolute inset-y-0 right-0 w-full opacity-35 md:left-[38%] md:w-[62%] md:opacity-90">
-        <Ferrofluid
-          colors={["#0F4C5C", "#35D0BA", "#B9E84A"]}
-          speed={0.3}
-          scale={1.2}
-          turbulence={0.8}
-          fluidity={0.15}
-          rimWidth={0.25}
-          sharpness={3}
-          shimmer={1.2}
-          glow={2.5}
-          flowDirection="down"
-          opacity={0.92}
-          mouseInteraction={true}
-          mouseStrength={1.2}
-          mouseRadius={0.4}
-        />
-      </div>
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#f7f8ee] via-[#f7f8ee]/95 to-transparent md:w-[72%]" />
-      <div className="pointer-events-none absolute -left-32 top-24 h-72 w-72 rounded-full bg-[#d6ec83]/30 blur-3xl" />
+    <section className="relative isolate overflow-hidden border-b border-[#e9eee9] bg-[#fbfcf9] text-[#142b27]">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34rem] bg-[radial-gradient(ellipse_at_50%_0%,rgba(53,208,186,0.13),transparent_64%)]" />
+      <div aria-hidden="true" className="pointer-events-none absolute -left-24 top-36 -z-10 size-72 rounded-full bg-[#c5e9ce]/25 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 top-20 -z-10 size-80 rounded-full bg-[#b7e8e2]/30 blur-3xl" />
 
-      <div className="relative z-10 mx-auto grid min-h-[690px] max-w-7xl items-center gap-12 px-5 pb-16 pt-28 sm:px-8 md:grid-cols-[1.05fr_.95fr] md:pb-24 md:pt-32">
-        <div className="w-full min-w-0 max-w-[640px]">
-          <h1 className="hero-intro hero-intro-2 text-[3.2rem] font-semibold leading-[.98] tracking-[-.065em] sm:text-6xl lg:text-[4.65rem]">
-            Good ideas deserve <span className="text-[#277f70]">great software.</span>
-          </h1>
-          <p className="hero-intro hero-intro-3 mt-7 max-w-[540px] text-lg leading-8 text-[#52645b] sm:text-xl">
-            Find ready-made software, thoughtful templates, and digital tools that help you get from idea to done.
-          </p>
+      <div className="mx-auto flex min-h-[590px] max-w-5xl flex-col items-center justify-center px-5 pb-20 pt-32 text-center sm:px-8 sm:pt-36">
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#dce9df] bg-white/85 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#38675b] shadow-sm">
+          <Sparkles className="size-3.5 text-[#0F8377]" aria-hidden="true" />
+          DIGITAL PRODUCTS, DISCOVERED
+        </span>
 
-          <form action="/marketplace" className="hero-intro hero-intro-4 mt-9 flex w-full min-w-0 max-w-[560px] items-center gap-2 rounded-2xl border border-[#e2e6d5] bg-white p-2 shadow-[0_14px_40px_rgba(25,55,42,.10)] focus-within:border-[#74b4a4]">
-            <Search className="ml-3 h-5 w-5 shrink-0 text-[#829087]" />
-            <input
-              type="search"
-              name="q"
-              placeholder="What are you looking for?"
-              aria-label="Search the marketplace"
-              className="h-12 min-w-0 flex-1 bg-transparent text-sm text-[#173d36] outline-none placeholder:text-[#929c92] sm:text-base"
-            />
-            <button type="submit" className="inline-flex h-12 shrink-0 items-center gap-2 rounded-[4px] border-2 border-[#0F4C5C] bg-white px-3 text-sm font-bold text-[#0F4C5C] shadow-[4px_4px_0_#0F4C5C] transition-all hover:-translate-y-0.5 hover:bg-[#f7f8f6] sm:gap-3 sm:px-5 sm:text-base">
-              Search <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
+        <h1 className="mt-7 max-w-4xl text-[2.8rem] font-semibold leading-[1.04] tracking-[-0.065em] text-[#122f2b] sm:text-6xl lg:text-[4.5rem]">
+          Describe what you need.
+          <span className="mt-1 block text-[#168476]">Find your next product.</span>
+        </h1>
+        <p className="mt-5 max-w-2xl text-base leading-7 text-[#61716a] sm:text-lg sm:leading-8">
+          Discover ready-made software, website templates, and digital tools from creators on Devisima.
+        </p>
 
-          <HomeIntroductionVideoTrigger />
+        <form action="/marketplace" className="mt-9 flex w-full max-w-2xl items-center gap-2 rounded-2xl border border-[#dfe7e1] bg-white p-2 shadow-[0_16px_50px_-24px_rgba(15,76,92,.3)] transition focus-within:border-[#67b8a7] focus-within:ring-4 focus-within:ring-[#35D0BA]/10">
+          <Search className="ml-3 size-5 shrink-0 text-[#82918a]" aria-hidden="true" />
+          <input
+            type="search"
+            name="q"
+            placeholder="Search software, templates, and tools..."
+            aria-label="Search Devisima products"
+            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-[#173d36] outline-none placeholder:text-[#929c92] sm:text-base"
+          />
+          <button type="submit" className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-[#0F4C5C] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0b3e4b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35D0BA] focus-visible:ring-offset-2 sm:px-5">
+            Search <ArrowRight className="size-4" aria-hidden="true" />
+          </button>
+        </form>
 
-          <div className="hero-intro hero-intro-5 mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-[#617168]">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#344f42]"><Star className="h-4 w-4 fill-[#d9a92e] text-[#d9a92e]" /> Built for makers</span>
-            <span className="hidden h-4 w-px bg-[#cfd7c8] sm:block" />
-            <span>Software, templates &amp; tools</span>
-            <span className="hidden h-4 w-px bg-[#cfd7c8] sm:block" />
-            <span>Made by independent creators</span>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-[#748179]">
+          <Link href="/marketplace" className="font-medium text-[#45645a] underline-offset-4 hover:text-[#0F4C5C] hover:underline">Browse all products</Link>
+          <span aria-hidden="true" className="hidden size-1 rounded-full bg-[#b7c5bb] sm:block" />
+          <Link href="/ai?mode=discover" className="inline-flex items-center gap-1.5 font-semibold text-[#0F4C5C] underline-offset-4 hover:underline">
+            <Sparkles className="size-3.5" aria-hidden="true" /> Find it with Devi AI
+          </Link>
         </div>
 
-        <div className="hero-art-enter relative hidden min-h-[420px] md:block" aria-hidden="true">
-          <div style={{ width: '100%', height: '600px' }}>
-            <Lanyard
-              frontImage="/logo.png"
-              backImage="/icon.png"
-              strapImage="/lanyard-strap.svg"
-              imageFit="contain"
-              cardColor="#ffffff"
-              orientation="portrait"
-              finish="glossy"
-              cornerRadius={0.3}
-              size={0.7}
-              anchor="center"
-              strapLength={0.5}
-              strapColor="#111111"
-              strapWidth={0.65}
-              metal="silver"
-              gravity={1}
-              damping={0.5}
-              elasticity={0.5}
-              breeze={0.5}
-              interactive
-              intro
-            />
-          </div>
+        <div className="mt-12 flex flex-wrap justify-center gap-2.5" aria-label="Product types available">
+          {[
+            ["Software", "Ready-made tools for real work"],
+            ["Templates", "Customizable digital designs"],
+            ["Digital products", "Made by independent creators"],
+          ].map(([label, description]) => (
+            <span key={label} title={description} className="rounded-full border border-[#e4eae5] bg-white/75 px-3.5 py-2 text-xs font-medium text-[#607168] shadow-[0_2px_8px_rgba(20,43,39,.03)] sm:text-sm">{label}</span>
+          ))}
         </div>
       </div>
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-14 bg-gradient-to-t from-background/70 to-transparent" />
     </section>
   );
 }

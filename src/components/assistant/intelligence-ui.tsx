@@ -56,7 +56,7 @@ export function IntelligenceButton({ pending, children, onClick, disabled, type 
 
 export function IntelligenceStatus({ pending, error }: { pending: boolean; error: string }) {
   return <>
-    <p className={pending ? "text-sm text-muted-foreground" : "sr-only"} role="status">{pending ? "Devisima AI is working…" : ""}</p>
+    <p className={pending ? "text-sm text-muted-foreground" : "sr-only"} role="status">{pending ? "Devi AI is working…" : ""}</p>
     {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p>}
   </>;
 }

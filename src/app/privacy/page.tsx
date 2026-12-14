@@ -77,7 +77,7 @@ export default function PrivacyPage() {
             </ul>
             <p className="text-muted-foreground font-semibold">Support and communications</p>
             <p className="text-muted-foreground">
-              Information you submit through support tickets, contact forms, reviews, or communications with the Devisima AI Assistant may be processed to provide assistance and improve service quality.
+              Information you submit through support tickets, contact forms, reviews, or communications with Devi AI may be processed to provide assistance and improve service quality.
             </p>
             <p className="text-muted-foreground text-sm">Please do not submit passwords, secret keys, or unnecessary sensitive information through these channels.</p>
           </section>
@@ -212,7 +212,10 @@ export default function PrivacyPage() {
           <section className="mb-8">
             <h2 className="text-2xl font-semibold text-foreground mb-4">11. AI Assistant and Automated Processing</h2>
             <p className="text-muted-foreground">
-              If Devisima offers an AI Assistant, information submitted to it may be processed to generate responses and provide platform support.
+              Information submitted to Devi AI is processed by Devisima and the configured AI provider to generate responses and provide platform support.
+            </p>
+            <p className="text-muted-foreground">
+              Temporary chats are not added to a user&apos;s saved assistant conversation history. The messages are still sent for processing and may be retained in service, security, usage, or provider logs under the applicable provider settings and retention requirements. No retention period is promised by the temporary chat setting.
             </p>
             <p className="text-muted-foreground">
               Where the assistant accesses account-specific information, access should be limited to information the authenticated user is authorized to see.

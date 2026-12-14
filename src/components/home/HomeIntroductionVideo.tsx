@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Play, X } from "lucide-react";
 
 const dismissalKey = "devisima-intro-video-dismissed-v1";
@@ -24,10 +25,11 @@ function hasDismissedIntroduction() {
 }
 
 export function HomeIntroductionVideoPopup() {
+  const pathname = usePathname();
   const dismissed = useSyncExternalStore(subscribeToDismissal, hasDismissedIntroduction, () => true);
   const [manuallyDismissed, setManuallyDismissed] = useState(false);
   const [manuallyOpened, setManuallyOpened] = useState(false);
-  const isOpen = manuallyOpened || (!dismissed && !manuallyDismissed);
+  const isOpen = pathname !== "/ai" && (manuallyOpened || (!dismissed && !manuallyDismissed));
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 

@@ -28,9 +28,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!parsed.success) return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
   const input = parsed.data;
   const count = await db.productAsset.count({ where: { productId: id, kind: input.kind } });
-  const maximumCount = input.kind === "IMAGE" ? 8 : 5;
+  const maximumCount = input.kind === "IMAGE" ? 6 : 5;
   if (count >= maximumCount) {
-    return NextResponse.json({ message: input.kind === "IMAGE" ? "A product can have up to 8 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
+    return NextResponse.json({ message: input.kind === "IMAGE" ? "A product can have up to 6 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
   }
   if (input.kind === "FILE") {
     const duplicate = await db.productAsset.findFirst({

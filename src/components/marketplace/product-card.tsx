@@ -57,8 +57,9 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
     : `devisima.com/products/${product.slug}`;
 
   const isSompay = product.title.toUpperCase() === "SOMPAY" || product.slug === "sompay";
-  const fallbackPreview = isSompay ? "/products/sompay-preview.svg" : undefined;
+  const fallbackPreview = isSompay ? "/sompay-preview.svg" : undefined;
   const coverImage = product.images[0];
+  const previewScreenshots = [...new Set(product.images)].filter((src) => /^\/(?!\/)/.test(src) || /^https:\/\//i.test(src)).slice(0, 6);
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[16px] border border-[#eaedea] bg-[#FFFFFF] shadow-[0_4px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(0,0,0,0.1)]">
@@ -84,44 +85,37 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
 
       {/* Website Preview (Top Section, edge-to-edge) */}
       <div className="relative aspect-[16/10] overflow-hidden bg-[#faf8f5]">
-        <Link
-          href={`/products/${product.slug}`}
-          className="group absolute inset-0 block"
-          aria-label={`View ${product.title}`}
-        >
-          {coverImage && coverImage !== failedCoverImage ? (
-            <Image
-              src={coverImage}
-              alt={`${product.title} cover`}
-              fill
-              unoptimized={!coverImage.startsWith("/api/products/assets/")}
-              sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
-              className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-              onError={() => setFailedCoverImage(coverImage)}
-            />
-          ) : product.demoUrl ? (
-            <WebsitePreview
-              siteUrl={product.demoUrl}
-              title={product.title}
-              fallbackSrc={fallbackPreview}
-              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-            />
-          ) : fallbackPreview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={fallbackPreview}
-              alt={product.title}
-              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-accent/20">
-              <div className="text-center text-muted-foreground">
-                <Sparkles className="mx-auto mb-2 h-6 w-6 text-primary" />
-                <span className="text-sm font-medium">Product preview</span>
+        {product.demoUrl ? (
+          <WebsitePreview siteUrl={product.demoUrl} title={product.title} fallbackSrcs={previewScreenshots} allowInteraction className="absolute inset-0 z-[1] h-full w-full" />
+        ) : (
+          <Link
+            href={`/products/${product.slug}`}
+            className="group absolute inset-0 block"
+            aria-label={`View ${product.title}`}
+          >
+            {coverImage && coverImage !== failedCoverImage ? (
+              <Image
+                src={coverImage}
+                alt={`${product.title} cover`}
+                fill
+                unoptimized={!coverImage.startsWith("/api/products/assets/")}
+                sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+                className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                onError={() => setFailedCoverImage(coverImage)}
+              />
+            ) : fallbackPreview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={fallbackPreview} alt={product.title} className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]" />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-accent/20">
+                <div className="text-center text-muted-foreground">
+                  <Sparkles className="mx-auto mb-2 h-6 w-6 text-primary" />
+                  <span className="text-sm font-medium">Product preview</span>
+                </div>
               </div>
-            </div>
-          )}
-        </Link>
+            )}
+          </Link>
+        )}
 
         {/* Floating Badge (Top-Left: Clean, minimal, dark-teal-filled pill badge) */}
         <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5">

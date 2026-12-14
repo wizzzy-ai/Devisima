@@ -10,9 +10,9 @@ import { MARKETPLACE_CURRENCY } from "@/lib/marketplace/config";
 import { assistantJson, recordAssistantUsage } from "./provider";
 import { cleanEvidence, publicProductWhere } from "./public-catalog";
 import { readSearchSignals } from "./search-signals";
-import { listingFields, listingLimits, type ListingField, type Observations, type PricingResult } from "./intelligence-types";
+import type { Observations, PricingResult } from "./intelligence-types";
 
-export const draftEvidenceSchema = z.object({
+export const pricingDraftSchema = z.object({
   title: z.string().max(100),
   shortDescription: z.string().max(300),
   description: z.string().max(12000),
@@ -26,33 +26,12 @@ export const draftEvidenceSchema = z.object({
   categoryId: z.string().max(100),
   productType: z.enum(ProductType),
   licenseType: z.enum(LicenseType),
-  seoTitle: z.string().max(70),
-  seoDescription: z.string().max(160),
 });
 
-type Draft = z.infer<typeof draftEvidenceSchema>;
+type Draft = z.infer<typeof pricingDraftSchema>;
 
 function draftEvidence(draft: Draft, notes = "") {
   return Object.fromEntries(Object.entries({ ...draft, notes }).map(([key, value]) => [key, cleanEvidence(value.trim()).slice(0, key === "description" ? 5000 : 1800)]));
-}
-
-export async function suggestListing(draft: Draft, field: ListingField, notes: string, signal: AbortSignal) {
-  const categories = field === "categoryId" ? await db.category.findMany({ where: { isActive: true }, select: { id: true, name: true } }) : [];
-  const evidence = draftEvidence(draft, notes);
-  const result = await assistantJson("listing", `Help a seller draft exactly one field. Return {value, note}. value is a plain text string or null when evidence is insufficient. note briefly explains changes or what evidence is missing. Use only facts stated in the seller's draft or notes. Preserve the seller's language. Never infer technical requirements, compatibility, version changes, features or installation steps. Changelogs require version changes supplied by the seller. Documentation summaries require seller documentation or instructions. Use one plain line per feature; for technical requirements use one verbatim phrase from directly stated evidence per line, without bullets. Use comma-separated search tags and an exact active category ID for Category. No Markdown or links. Keep value within ${listingLimits[field]} characters.`, {
-    field: listingFields[field], draft: evidence, categories,
-  }, z.object({ value: z.string().trim().min(1).max(listingLimits[field]).nullable(), note: z.string().trim().max(350) }), signal);
-  if (field === "categoryId" && result.value && !categories.some(({ id }) => id === result.value)) {
-    return { value: null, note: "No active category could be verified for this suggestion." };
-  }
-  const value = result.value ? cleanEvidence(result.value) : null;
-  if (field === "requirements" && value) {
-    const sources = [evidence.requirements, evidence.documentationSummary, evidence.description, evidence.notes];
-    const verified = value.split("\n").map((line) => line.trim()).filter((line) => line && sources.some((source) => source.includes(line)));
-    if (!verified.length) return { value: null, note: "Add explicit requirements, versions, or prerequisites for the assistant to extract." };
-    return { value: [...new Set(verified)].join("\n"), note: "Review the extracted requirements before applying them." };
-  }
-  return { value, note: cleanEvidence(result.note) };
 }
 
 export async function suggestPricing(draft: Draft, notes: string, sellerId: string, signal: AbortSignal): Promise<PricingResult> {

@@ -4,66 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { LocalizedPrice, useCurrency } from "@/components/currency/CurrencyProvider";
-import { listingFields, listingLimits, type ListingField, type Observations, type PricingResult } from "@/lib/assistant/intelligence-types";
-import type { draftEvidenceSchema } from "@/lib/assistant/seller-intelligence";
+import type { Observations, PricingResult } from "@/lib/assistant/intelligence-types";
+import type { pricingDraftSchema } from "@/lib/assistant/seller-intelligence";
 import type { z } from "zod";
 import { IntelligenceButton, IntelligencePanel, IntelligenceStatus, intelligenceInput, useIntelligenceRequest } from "./intelligence-ui";
 
-type Draft = z.infer<typeof draftEvidenceSchema>;
-type Category = { id: string; name: string };
+type Draft = z.infer<typeof pricingDraftSchema>;
 
-function listingEvidence(draft: Draft): Draft {
+function pricingEvidence(draft: Draft): Draft {
   const { title, shortDescription, description, features, requirements, tags, framework, technologies, changelog,
-    documentationSummary, categoryId, productType, licenseType, seoTitle, seoDescription } = draft;
+    documentationSummary, categoryId, productType, licenseType } = draft;
   return { title, shortDescription, description, features, requirements, tags, framework, technologies, changelog,
-    documentationSummary, categoryId, productType, licenseType, seoTitle, seoDescription };
-}
-
-export function ListingAssistant({ draft, categories, disabled, apply }: {
-  draft: Draft; categories: Category[]; disabled: boolean; apply: (field: ListingField, value: string) => void;
-}) {
-  const [field, setField] = useState<ListingField>("title");
-  const [notes, setNotes] = useState("");
-  const [preview, setPreview] = useState<string | null>(null);
-  const [applied, setApplied] = useState("");
-  const request = useIntelligenceRequest<{ value: string | null; note: string }>();
-
-  async function generate() {
-    setApplied("");
-    const result = await request.run({ feature: "listing", field, notes, draft: listingEvidence(draft) });
-    if (result) setPreview(result.value);
-  }
-
-  return <IntelligencePanel title="AI Listing Assistant">
-    <p className="text-sm text-muted-foreground">Draft a field from your listing and product notes. Review every suggestion before adding it to the form.</p>
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="space-y-2 text-sm font-medium"><span>Listing field</span>
-        <select className={intelligenceInput} value={field} disabled={request.pending} onChange={(event) => {
-          setField(event.target.value as ListingField); setPreview(null); setApplied(""); request.clear();
-        }}>
-          {Object.entries(listingFields).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select>
-      </label>
-      <label className="space-y-2 text-sm font-medium"><span>Product notes or documentation excerpt</span>
-        <textarea className={intelligenceInput} value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} maxLength={3000} placeholder="Add verified features, requirements, or release changes. Leave out secrets and private code." />
-      </label>
-    </div>
-    <IntelligenceButton pending={request.pending} disabled={disabled} onClick={() => void generate()}>{request.data ? "Regenerate suggestion" : "Generate suggestion"}</IntelligenceButton>
-    <IntelligenceStatus pending={request.pending} error={request.error} />
-    {request.data?.note && <p role="status" className="text-sm text-muted-foreground">{request.data.note}</p>}
-    {preview !== null && <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
-      <label className="block space-y-2 text-sm font-semibold"><span>Editable preview · {listingFields[field]}</span>
-        {field === "categoryId"
-          ? <select className={intelligenceInput} value={preview} onChange={(event) => setPreview(event.target.value)}>{categories.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select>
-          : <textarea className={intelligenceInput} maxLength={listingLimits[field]} rows={field === "description" ? 7 : 3} value={preview} onChange={(event) => setPreview(event.target.value)} />}
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={!preview.trim() || request.pending || disabled} onClick={() => { apply(field, preview.trim()); setPreview(null); request.clear(); setApplied(`${listingFields[field]} added to the form.`); }}>Approve and apply</Button>
-        <Button type="button" variant="outline" onClick={() => { setPreview(null); request.clear(); }} disabled={request.pending}>Discard</Button>
-      </div>
-    </div>}
-    {applied && <p role="status" className="text-sm font-medium text-primary">{applied}</p>}
-  </IntelligencePanel>;
+    documentationSummary, categoryId, productType, licenseType };
 }
 
 const pricingTiers = ["Affordable", "Balanced", "Premium"];
@@ -79,7 +31,7 @@ export function PricingAssistant({ draft, disabled, apply }: { draft: Draft; dis
     </label>
     <IntelligenceButton pending={request.pending} disabled={disabled} onClick={() => {
       setApplied(false);
-      void request.run({ feature: "pricing", draft: listingEvidence(draft), notes });
+      void request.run({ feature: "pricing", draft: pricingEvidence(draft), notes });
     }}>{request.data ? "Refresh pricing suggestions" : "Suggest prices"}</IntelligenceButton>
     <IntelligenceStatus pending={request.pending} error={request.error} />
     {applied && <p role="status" className="text-sm text-primary">Price applied. You can edit it in the pricing field before saving.</p>}

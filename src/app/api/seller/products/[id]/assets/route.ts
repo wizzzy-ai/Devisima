@@ -48,9 +48,9 @@ export async function POST(request: Request, { params }: Context) {
     return NextResponse.json({ message: "Draft ZIPs are not stored. Submit your product with the ZIP selected to upload it." }, { status: 409 });
   }
   const count = await db.productAsset.count({ where: { productId: id, kind } });
-  const maximumCount = kind === "IMAGE" ? 8 : 5;
+  const maximumCount = kind === "IMAGE" ? 6 : 5;
   if (count >= maximumCount) {
-    return NextResponse.json({ message: kind === "IMAGE" ? "A product can have up to 8 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
+    return NextResponse.json({ message: kind === "IMAGE" ? "A product can have up to 6 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
   }
 
   const limit = await checkRateLimit("assetUpload", access.user.id);
@@ -90,7 +90,7 @@ export async function POST(request: Request, { params }: Context) {
         throw new ProductStatusChangedError();
       }
       const currentAssetCount = await tx.productAsset.count({ where: { productId: id, kind } });
-      if (currentAssetCount >= (kind === "IMAGE" ? 8 : 5)) throw new AssetLimitError();
+      if (currentAssetCount >= (kind === "IMAGE" ? 6 : 5)) throw new AssetLimitError();
       if (kind === "FILE") {
         const fileHash = contentHash;
         if (!fileHash) throw new Error("The product file checksum could not be calculated.");
@@ -136,7 +136,7 @@ export async function POST(request: Request, { params }: Context) {
     if (error instanceof DuplicateAssetError) {
       return NextResponse.json({ message: "This product file is already attached. The duplicate was discarded." }, { status: 409 });
     }
-    if (error instanceof AssetLimitError) return NextResponse.json({ message: `A product can have up to ${kind === "IMAGE" ? "8 images" : "5 private ZIP files"}.` }, { status: 400 });
+    if (error instanceof AssetLimitError) return NextResponse.json({ message: `A product can have up to ${kind === "IMAGE" ? "6 images" : "5 private ZIP files"}.` }, { status: 400 });
     if (error instanceof ProductStatusChangedError) return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
     console.error("Product asset metadata save failed", error);
     return NextResponse.json({ message: "The upload could not be saved. Try again." }, { status: 500 });

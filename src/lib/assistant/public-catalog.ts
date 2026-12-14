@@ -1,10 +1,12 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db/prisma";
 import { assistantJson } from "./provider";
 import { z } from "zod";
 import { isSupportedCurrency } from "@/lib/currency/config";
 import { MARKETPLACE_CURRENCY } from "@/lib/marketplace/config";
+import { resolveCurrencyContext } from "@/lib/currency/server";
+import { recordMarketplaceSearch } from "./search-signals";
 
 export const publicProductWhere = {
   status: "PUBLISHED",
@@ -27,23 +29,50 @@ const searchPlan = z.object({
 }).refine(({ min, max }) => min === null || max === null || min <= max);
 
 const compactPublicProduct = {
-  id: true, slug: true, title: true, price: true, currency: true,
+  id: true, slug: true, title: true, price: true, currency: true, productType: true, demoUrl: true,
   images: true, framework: true, technologies: true, licenseType: true,
   shortDescription: true, description: true, documentationSummary: true, features: true, requirements: true, tags: true,
   category: { select: { name: true } },
-  assets: { where: { kind: "IMAGE" }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], take: 1, select: { id: true } },
+  assets: { where: { kind: "IMAGE" }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], take: 6, select: { id: true } },
 } satisfies Prisma.ProductSelect;
 
 export type AssistantProductCard = {
-  id: string; slug: string; title: string; price: number; currency: string; image: string | null; reason: string;
+  id: string; slug: string; title: string; price: number; currency: string; image: string | null; screenshots: string[]; demoUrl: string | null; reason: string;
+  category: string; productType: string; licenseType: string; framework: string | null; technologies: string[]; features: string[];
 };
 
 const searchText: Record<z.infer<typeof searchPlan>["groups"][number]["field"], Prisma.Sql> = {
   technology: Prisma.sql`concat_ws(' ', array_to_string(p."technologies", ' '), p."framework")`,
   framework: Prisma.sql`concat_ws(' ', p."framework", array_to_string(p."technologies", ' '))`,
-  functionality: Prisma.sql`concat_ws(' ', p."title", p."shortDescription", p."description", array_to_string(p."features", ' '), array_to_string(p."tags", ' '))`,
+  functionality: Prisma.sql`concat_ws(' ', p."title", p."shortDescription", p."description", array_to_string(p."tags", ' '))`,
   compatibility: Prisma.sql`concat_ws(' ', p."documentationSummary", array_to_string(p."requirements", ' '), p."description", p."framework", array_to_string(p."technologies", ' '))`,
 };
+
+export async function runCatalogDiscovery(input: {
+  query: string; history: string[]; user: { id: string; role: Role } | null;
+  personalize?: boolean; trackSearch?: boolean; signal: AbortSignal;
+}) {
+  const [currency, savedItems] = await Promise.all([
+    resolveCurrencyContext(),
+    input.user && input.personalize ? db.wishlistItem.findMany({
+      where: { userId: input.user.id, product: publicProductWhere },
+      orderBy: { createdAt: "desc" },
+      take: 12,
+      select: { product: { select: { categoryId: true } } },
+    }) : [],
+  ]);
+  const result = await discoverProducts({
+    query: input.query, history: input.history, signal: input.signal,
+    preferredCurrency: currency.country.currency, ratesFromNgn: currency.ratesFromNgn,
+    interests: [...new Set(savedItems.map(({ product }) => product.categoryId))],
+  });
+  if (input.trackSearch && result.searched && (!input.user || input.user.role === "USER")) {
+    await recordMarketplaceSearch({
+      source: "ai", query: input.query, category: result.category, noResults: result.noExactMatches ?? !result.products.length,
+    }).catch(() => console.error("Marketplace AI search telemetry failed"));
+  }
+  return result;
+}
 
 export async function discoverProducts(input: {
   query: string; history: string[]; preferredCurrency: string; interests: string[];
@@ -55,15 +84,15 @@ export async function discoverProducts(input: {
     preferredCurrency: input.preferredCurrency, interestsAvailable: Boolean(input.interests.length), categories,
   }, searchPlan, input.signal);
   const category = categories.find(({ slug }) => slug === plan.category)?.slug;
-  if (!plan.useful || (plan.category && !category)) return { products: [], category: null, searched: false };
+  const broadProductRequest = /\b(?:find|show|recommend|suggest|browse|available)\b.{0,60}\b(?:products?|project|software|apps?|templates?|anything)\b/i.test(input.query);
+  if ((!plan.useful && !broadProductRequest) || (plan.useful && plan.category && !category)) {
+    return { products: [], category: null, searched: false };
+  }
   const hasBudget = plan.min !== null || plan.max !== null;
   const currency = plan.currency ?? input.preferredCurrency;
   const productRate = currency === MARKETPLACE_CURRENCY ? 1 : Number(input.ratesFromNgn[currency]);
   const supportedBudget = Number.isFinite(productRate) && productRate > 0;
   if (hasBudget && !supportedBudget) return { products: [], category: category ?? null, searched: false, rateUnavailable: true };
-  if (!category && !plan.groups.length && !plan.license && !hasBudget && !input.interests.length) {
-    return { products: [], category: null, searched: false };
-  }
   const conditions = [
     Prisma.sql`p."status" = 'PUBLISHED' AND p."adminRestrictedAt" IS NULL AND u."status" = 'ACTIVE' AND u."role" = 'SELLER' AND u."sellerSuspendedAt" IS NULL`,
     ...(category ? [Prisma.sql`c."slug" = ${category}`] : []),
@@ -77,29 +106,30 @@ export async function discoverProducts(input: {
         : Prisma.sql`strpos(lower(${searchText[field]}), lower(${value})) > 0`;
     }), " OR ")})`),
   ];
-  if (hasBudget) conditions.push(Prisma.sql`(
+  const budgetCondition = hasBudget ? Prisma.sql`(
     (p."currency" = ${currency}
       AND p."price" >= ${plan.min ?? 0} AND p."price" <= ${plan.max ?? 100_000_000})
     OR (p."currency" = ${MARKETPLACE_CURRENCY}
       AND p."price" >= ${Math.ceil((plan.min ?? 0) / productRate)}
       AND p."price" <= ${plan.max === null ? 100_000_000 : Math.floor(plan.max / productRate)})
-  )`);
+  )` : null;
+  if (budgetCondition) conditions.push(budgetCondition);
   const interests = input.interests.length ? Prisma.sql`CASE WHEN p."categoryId" IN (${Prisma.join(input.interests)}) THEN 1 ELSE 0 END DESC,` : Prisma.empty;
   if (input.interests.length && !category && !plan.groups.length && !plan.license && !hasBudget) {
     conditions.push(Prisma.sql`p."categoryId" IN (${Prisma.join(input.interests)})`);
   }
-  const rows = await db.$queryRaw<{ id: string }[]>`
+  let rows = await db.$queryRaw<{ id: string }[]>`
     SELECT p.id FROM "Product" p JOIN "User" u ON u.id = p."sellerId"
     JOIN "Category" c ON c.id = p."categoryId"
     WHERE ${Prisma.join(conditions, " AND ")}
     ORDER BY ${interests} p."totalSales" DESC, p."publishedAt" DESC NULLS LAST, p.id
     LIMIT 12
   `;
-  const records = await db.product.findMany({
+  let records = await db.product.findMany({
     where: { ...publicProductWhere, id: { in: rows.map(({ id }) => id) } },
     select: compactPublicProduct,
   });
-  const byId = new Map(records.map((product) => [product.id, product]));
+  let byId = new Map(records.map((product) => [product.id, product]));
   const compatibilityGroups = plan.groups.filter(({ field }) => field === "compatibility");
   let selectedIds = rows.map(({ id }) => id);
   if (compatibilityGroups.length && records.length) {
@@ -120,19 +150,61 @@ export async function discoverProducts(input: {
     const verifiedIds = new Set(verified.ids);
     selectedIds = selectedIds.filter((id) => verifiedIds.has(id));
   }
+  const broadUnfilteredRequest = broadProductRequest && !plan.groups.length && !category && !plan.license && !hasBudget;
+  let related = broadUnfilteredRequest;
+  let noExactMatches = false;
+  if (!selectedIds.length) {
+    noExactMatches = true;
+    // If the requested listing can't be verified, use the site's actual sales
+    // counts to provide a useful, clearly labeled fallback across the catalog.
+    rows = await db.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM "Product" p JOIN "User" u ON u.id = p."sellerId"
+      JOIN "Category" c ON c.id = p."categoryId"
+      WHERE ${conditions[0]}
+      ORDER BY p."totalSales" DESC, p."publishedAt" DESC NULLS LAST, p.id
+      LIMIT 4
+    `;
+    records = await db.product.findMany({
+      where: { ...publicProductWhere, id: { in: rows.map(({ id }) => id) } },
+      select: compactPublicProduct,
+    });
+    byId = new Map(records.map((product) => [product.id, product]));
+    selectedIds = rows.map(({ id }) => id);
+    related = selectedIds.length > 0;
+  }
   const products: AssistantProductCard[] = selectedIds.slice(0, 6).flatMap((id) => {
     const product = byId.get(id);
     if (!product) return [];
-    const image = product.assets[0] ? `/api/products/assets/${product.assets[0].id}` : product.images[0];
+    const screenshots = [...new Set([
+      ...product.assets.map((asset) => `/api/products/assets/${asset.id}`),
+      ...product.images,
+    ])].filter((src) => /^\/(?!\/)/.test(src) || /^https:\/\//i.test(src)).slice(0, 6);
+    const image = screenshots[0] ?? null;
     const stack = [...new Set([product.framework, ...product.technologies].filter(Boolean))].slice(0, 4);
     const matchTerms = plan.groups.flatMap(({ alternatives }) => alternatives.map((word) => word.toLowerCase()));
     const relevantEvidence = [...product.features, ...product.requirements, ...product.tags]
       .filter((text) => matchTerms.some((word) => text.toLowerCase().includes(word)))
       .slice(0, 2);
     const reason = cleanEvidence([...(relevantEvidence.length ? relevantEvidence : [product.shortDescription]), stack.join(", "), product.category.name].filter(Boolean).join(" · ")).slice(0, 420);
-    return [{ id, slug: product.slug, title: product.title, price: product.price, currency: product.currency, image: image && (/^\/(?!\/)/.test(image) || /^https:\/\//i.test(image)) ? image : null, reason }];
+    return [{
+      id,
+      slug: product.slug,
+      title: product.title,
+      price: product.price,
+      currency: product.currency,
+      image,
+      screenshots,
+      demoUrl: product.demoUrl,
+      reason,
+      category: product.category.name,
+      productType: product.productType,
+      licenseType: product.licenseType,
+      framework: product.framework,
+      technologies: product.technologies.slice(0, 8),
+      features: product.features.slice(0, 4),
+    }];
   });
-  return { products, category: category ?? null, searched: true };
+  return { products, category: category ?? null, searched: true, related, noExactMatches };
 }
 
 // Do not send common credentials and contact details in text evidence to the model.

@@ -1,0 +1,54 @@
+.workspace {
+  --workspace-height: max(39rem, calc(100dvh - 5.5rem));
+  height: var(--workspace-height);
+}
+
+.sidebar {
+  background:
+    radial-gradient(ellipse at 20% 104%, #2e725e88, transparent 55%),
+    linear-gradient(152deg, #183f3cbf, #102d30bf 67%);
+}
+
+.featureCard {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.featureCard::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    240px circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
+    rgb(13 148 136 / 0.13),
+    transparent 78%
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.featureCard:hover::before,
+.featureCard:focus-visible::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .featureCard,
+  .featureCard::before {
+    transition: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .workspace {
+    height: var(--workspace-height);
+    max-height: 65rem;
+  }
+}

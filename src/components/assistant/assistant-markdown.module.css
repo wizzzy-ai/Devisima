@@ -1,0 +1,66 @@
+.codeBlock {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+  background: #122a31;
+  padding: 0.75rem 1rem;
+  color: #eaf7f4;
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  tab-size: 2;
+}
+
+.highlightedCode {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+.inlineCode {
+  overflow-wrap: anywhere;
+  border-radius: 0.25rem;
+  background: #e7f2ef;
+  padding: 0.125rem 0.375rem;
+  color: #17343a;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.codeBlock :global(.hljs-comment),
+.codeBlock :global(.hljs-quote) {
+  color: #8b9b9f;
+  font-style: italic;
+}
+
+.codeBlock :global(.hljs-keyword),
+.codeBlock :global(.hljs-selector-tag),
+.codeBlock :global(.hljs-literal),
+.codeBlock :global(.hljs-built_in) {
+  color: #f4a8d1;
+}
+
+.codeBlock :global(.hljs-string),
+.codeBlock :global(.hljs-attr),
+.codeBlock :global(.hljs-template-tag),
+.codeBlock :global(.hljs-template-variable) {
+  color: #a7db9a;
+}
+
+.codeBlock :global(.hljs-number),
+.codeBlock :global(.hljs-attribute),
+.codeBlock :global(.hljs-variable),
+.codeBlock :global(.hljs-params) {
+  color: #f2c477;
+}
+
+.codeBlock :global(.hljs-title),
+.codeBlock :global(.hljs-function),
+.codeBlock :global(.hljs-class),
+.codeBlock :global(.hljs-type) {
+  color: #79c7f2;
+}
+
+.codeBlock :global(.hljs-meta),
+.codeBlock :global(.hljs-operator),
+.codeBlock :global(.hljs-punctuation) {
+  color: #c5d5d8;
+}

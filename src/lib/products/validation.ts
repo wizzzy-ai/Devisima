@@ -2,10 +2,11 @@ import { LicenseType, ProductType } from "@prisma/client";
 import { z } from "zod";
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().default("");
-const optionalHttpUrl = z.union([
+const httpUrlOrEmpty = z.union([
   z.literal(""),
   z.string().trim().url().max(2048).refine((value) => /^https?:\/\//i.test(value), "Use an HTTP or HTTPS URL."),
-]).optional().default("");
+]);
+const optionalHttpUrl = httpUrlOrEmpty.optional().default("");
 const textList = (maxItems: number, maxLength: number) => z.array(z.string().trim().min(1).max(maxLength)).max(maxItems).optional().default([]);
 
 export const productDraftSchema = z.object({
@@ -23,7 +24,7 @@ export const productDraftSchema = z.object({
   tags: textList(20, 1000),
   requirements: textList(30, 1000),
   demoUrl: optionalHttpUrl,
-  githubUrl: optionalHttpUrl,
+  githubUrl: httpUrlOrEmpty.optional(),
   videoUrl: optionalHttpUrl,
   documentationUrl: optionalHttpUrl,
   documentationSummary: z.string().trim().max(4000).optional(),

@@ -9,7 +9,8 @@ import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productDraftRetentionDays } from "@/lib/products/draft-retention";
 import { productZipMaxBytes } from "@/lib/products/zip-upload";
-import { ListingAssistant, PricingAssistant } from "@/components/assistant/seller-intelligence";
+import { PricingAssistant } from "@/components/assistant/seller-intelligence";
+import FuseButton from "./FuseButton";
 
 type Category = { id: string; name: string };
 type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
@@ -18,9 +19,9 @@ type ZipUploadProgress = { fileName: string; percentage: number; phase: "uploadi
 type Values = {
   title: string; shortDescription: string; description: string; categoryId: string; productType: Product["productType"];
   price: number; compareAtPrice: string | number; licenseType: Product["licenseType"]; framework: string;
-  technologies: string; features: string; tags: string; requirements: string; demoUrl: string; githubUrl: string;
+  technologies: string; features: string; tags: string; requirements: string; demoUrl: string;
   videoUrl: string; documentationUrl: string; version: string; changelog: string; supportPeriod: string; supportInformation: string;
-  documentationSummary: string; seoTitle: string; seoDescription: string;
+  documentationSummary: string;
 };
 const productEditorSteps = ["Basics", "Details", "Media", "Pricing", "Files", "Version & support", "Review"];
 
@@ -57,6 +58,8 @@ function uploadWithProgress(
 export function ProductEditor({ categories, product, initialStep = 0 }: { categories: Category[]; product?: EditableProduct; initialStep?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [draftSavePending, setDraftSavePending] = useState(false);
+  const productActionsDisabled = busy || draftSavePending;
   const [message, setMessage] = useState("");
   const [zipUploadProgress, setZipUploadProgress] = useState<ZipUploadProgress | null>(null);
   const [pendingReview, setPendingReview] = useState(product?.status === "PENDING_REVIEW");
@@ -75,10 +78,10 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     categoryId: product?.categoryId || categories[0]?.id || "", productType: product?.productType || "TEMPLATE", price: product?.price || 0,
     compareAtPrice: product?.compareAtPrice ?? "", licenseType: product?.licenseType || "PERSONAL", framework: product?.framework || "",
     technologies: (product?.technologies || []).join(", "), features: formatProductListItems(product?.features || []).join("\n"), tags: (product?.tags || []).join(", "),
-    requirements: formatProductListItems(product?.requirements || []).join("\n"), demoUrl: product?.demoUrl || "", githubUrl: product?.githubUrl || "",
+    requirements: formatProductListItems(product?.requirements || []).join("\n"), demoUrl: product?.demoUrl || "",
     videoUrl: product?.videoUrl || "", documentationUrl: product?.documentationUrl || "", version: product?.version || "1.0.0",
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
-    documentationSummary: product?.documentationSummary || "", seoTitle: product?.seoTitle || "", seoDescription: product?.seoDescription || "",
+    documentationSummary: product?.documentationSummary || "",
   });
   useEffect(() => () => {
     if (previewUpdateTimeout.current !== null) window.clearTimeout(previewUpdateTimeout.current);
@@ -115,7 +118,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
   const stepDetails = [
     { eyebrow: "Product foundation", title: "Introduce your product", description: "Start with the details buyers need to understand what you’re offering." },
     { eyebrow: "Product information", title: "Show what it can do", description: "Describe the technology, features, and requirements clearly." },
-    { eyebrow: "Product visuals", title: "Give buyers a preview", description: "Add a cover image or a live website preview so buyers know what to expect." },
+    { eyebrow: "Product visuals", title: "Give buyers a preview", description: "Add a cover image, up to five screenshots, or a live website preview." },
     { eyebrow: "Your offer", title: "Set your price and license", description: "Choose a price and explain how buyers may use your product." },
     { eyebrow: "Secure delivery", title: "Add your product files", description: "Upload the ZIP buyers will receive after a valid purchase." },
     { eyebrow: "Buyer support", title: "Add version and support details", description: "Help buyers understand what’s included and where to get help." },
@@ -162,9 +165,10 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     return data.deletedCount || 0;
   }
   async function saveDraft() {
+    if (busy) return false;
     const isNewProduct = !id;
     const productId = await save(false);
-    if (!productId) return;
+    if (!productId) return false;
     setBusy(true);
     try {
       if (productStatusRef.current === "DRAFT") await removeDraftFiles(productId);
@@ -172,44 +176,46 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       setZipUploadProgress(null);
       setMessage(`Draft saved. It will be deleted if it is not submitted within ${productDraftRetentionDays} days. Your ZIP was not saved; choose it again when you submit.`);
       if (isNewProduct) router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The draft was saved, but its ZIP could not be removed.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
-  async function upload(kind: "IMAGE" | "FILE", file?: File) {
-    if (!file) return;
+  async function upload(kind: "IMAGE" | "FILE", file?: File, existingProductId?: string): Promise<boolean> {
+    if (!file) return false;
     if (kind === "FILE") {
       if (!file.size) {
         setMessage("The selected ZIP is empty.");
-        return;
+        return false;
       }
       if (file.size > productZipMaxBytes) {
         setMessage("Product ZIP files must be 200 MB or smaller.");
-        return;
+        return false;
       }
       if (!file.name.toLowerCase().endsWith(".zip")) {
         setMessage("Choose a .zip product file.");
-        return;
+        return false;
       }
       const currentFileCount = (productStatusRef.current === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length;
       if (currentFileCount >= 5) {
         setMessage("A product can have up to 5 private ZIP files.");
-        return;
+        return false;
       }
       if (pendingProductFiles.some((pendingFile) => pendingFile.name === file.name && pendingFile.size === file.size)) {
         setMessage("This ZIP is already selected. Choose a different file or remove the selected copy first.");
-        return;
+        return false;
       }
       setPendingProductFiles((old) => [...old, file]);
       setZipUploadProgress(null);
       setMessage(`${file.name} is ready. It will only be uploaded when you submit for review.`);
-      return;
+      return true;
     }
     const isNewProduct = !id;
-    const productId = id || (await save(false)) || "";
-    if (!productId) return;
+    const productId = existingProductId || id || (await save(false)) || "";
+    if (!productId) return false;
     setBusy(true); setMessage("");
     let uploadSucceeded = false;
     try {
@@ -271,6 +277,31 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       if (isNewProduct && uploadSucceeded) {
         router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
       }
+    }
+    return uploadSucceeded;
+  }
+  async function uploadScreenshots(files: File[]) {
+    if (!files.length) return;
+    const currentImageCount = assets.filter((asset) => asset.kind === "IMAGE").length;
+    const remainingCount = 6 - currentImageCount;
+    if (files.length > remainingCount) {
+      setMessage(`You can add ${remainingCount} more screenshot${remainingCount === 1 ? "" : "s"}. A listing can have one cover and up to 5 additional screenshots.`);
+      return;
+    }
+    const duplicate = files.find((file) => assets.some((asset) => asset.kind === "IMAGE" && asset.fileName === file.name && asset.sizeBytes === file.size));
+    if (duplicate) {
+      setMessage(`${duplicate.name} is already uploaded. Choose a different screenshot.`);
+      return;
+    }
+    const selectedSignatures = files.map((file) => `${file.name}:${file.size}`);
+    if (new Set(selectedSignatures).size !== selectedSignatures.length) {
+      setMessage("The same screenshot was selected more than once. Remove duplicates and try again.");
+      return;
+    }
+    const productId = id || (await save(false)) || "";
+    if (!productId) return;
+    for (const file of files) {
+      if (!(await upload("IMAGE", file, productId))) break;
     }
   }
   async function removeAsset(asset: AssetItem) {
@@ -593,14 +624,11 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           </div>
         </div>
 
-        {[0, 1, 5].includes(step) && <ListingAssistant draft={values} categories={categories} disabled={busy} apply={set} />}
-        {step === 3 && <PricingAssistant draft={values} disabled={busy} apply={(price) => set("price", String(price))} />}
+        {step === 3 && <PricingAssistant draft={values} disabled={productActionsDisabled} apply={(price) => set("price", String(price))} />}
         {step === 0 && (
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             {label("Product name", "title", "text", "A clear name for your product")}
             {label("Short description", "shortDescription", "text", "Shown on marketplace cards")}
-            {label("SEO title", "seoTitle", "text", "Optional search result title")}
-            {label("SEO description", "seoDescription", "text", "Optional search result description")}
             <label className="block text-sm font-semibold text-foreground md:col-span-2">
               Full description
               <textarea
@@ -664,14 +692,19 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           <div className="space-y-5">
             <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
-                Cover image and screenshots
-                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">PNG, JPEG, WebP, or GIF · Up to 10 MB each. Upload a cover image so buyers can recognize your website if its live preview does not load.</span>
+                Cover image and screenshots <span className="font-normal text-muted-foreground">({assets.filter((asset) => asset.kind === "IMAGE").length}/6)</span>
+                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">Choose up to 6 images: one cover plus 5 extra screenshots. PNG, JPEG, WebP, or GIF · Up to 10 MB each. If you add only one image, only that image will appear.</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
+                  multiple
                   accept="image/png,image/jpeg,image/webp,image/gif"
-                  disabled={busy}
-                  onChange={(event) => void upload("IMAGE", event.target.files?.[0])}
+                  disabled={productActionsDisabled || assets.filter((asset) => asset.kind === "IMAGE").length >= 6}
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = "";
+                    void uploadScreenshots(files);
+                  }}
                 />
               </label>
             </div>
@@ -755,7 +788,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
                   accept=".zip,application/zip"
-                  disabled={busy}
+                  disabled={productActionsDisabled}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
                     event.currentTarget.value = "";
@@ -828,7 +861,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                     <span className="block truncate text-sm font-medium text-foreground">{file.name}</span>
                       <span className="block text-xs text-muted-foreground">Selected in this browser · uploads only when submitted</span>
                     </span>
-                  <button type="button" disabled={busy} onClick={() => setPendingProductFiles((old) => old.filter((item) => item !== file))} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
+                  <button type="button" disabled={productActionsDisabled} onClick={() => setPendingProductFiles((old) => old.filter((item) => item !== file))} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
                   </li>
                 ))}
                   {assets.filter((asset) => asset.kind === "FILE").map((asset) => (
@@ -838,7 +871,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                       <span className="block truncate text-sm font-medium text-foreground">{asset.fileName}</span>
                       {productStatus === "DRAFT" && <span className="block text-xs text-muted-foreground">Older draft upload · will be removed before submission</span>}
                     </span>
-                      <button type="button" disabled={busy} onClick={() => void removeAsset(asset)} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
+                      <button type="button" disabled={productActionsDisabled} onClick={() => void removeAsset(asset)} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
                     </li>
                   ))}
                 </ul>
@@ -862,7 +895,6 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 <textarea className={inputClass} rows={4} maxLength={4000} value={values.documentationSummary} onChange={(event) => set("documentationSummary", event.target.value)} />
                 <span className="mt-2 block text-xs font-normal text-muted-foreground">Summarize setup, deployment or technical constraints buyers can verify before purchasing.</span>
               </label>
-              {label("GitHub URL", "githubUrl", "url", "https://")}
             </div>
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
@@ -922,10 +954,19 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
         {assets.filter((asset) => asset.kind === "IMAGE").length > 0 && (step === 2 || step === 6) && (
           <div className="flex flex-wrap gap-3" aria-label="Uploaded product images">
             {assets.filter((asset) => asset.kind === "IMAGE").map((asset) => (
-              <div key={asset.id} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
-                <span className="font-medium text-foreground">{asset.isCover ? "Cover · " : ""}{asset.fileName}</span>
-                {!asset.isCover && <button type="button" disabled={busy} onClick={() => void setCover(asset)} className="font-semibold text-primary underline disabled:opacity-50">Set as cover</button>}
-                <button type="button" disabled={busy} onClick={() => void removeAsset(asset)} className="font-semibold text-destructive underline disabled:opacity-50">Remove</button>
+              <div key={asset.id} className="w-40 overflow-hidden rounded-xl border border-border bg-card">
+                <div className="relative aspect-[16/10] bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/products/assets/${asset.id}`} alt={`${asset.fileName} screenshot`} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                  {asset.isCover && <span className="absolute left-2 top-2 rounded-full bg-[#0F4C5C] px-2 py-1 text-[10px] font-semibold text-white">Cover</span>}
+                </div>
+                <div className="space-y-2 p-2.5">
+                  <span className="block truncate text-xs font-medium text-foreground" title={asset.fileName}>{asset.fileName}</span>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    {!asset.isCover ? <button type="button" disabled={productActionsDisabled} onClick={() => void setCover(asset)} className="font-semibold text-primary underline disabled:opacity-50">Set as cover</button> : <span className="text-muted-foreground">Cover image</span>}
+                    <button type="button" disabled={productActionsDisabled} onClick={() => void removeAsset(asset)} className="font-semibold text-destructive underline disabled:opacity-50">Remove</button>
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -944,14 +985,25 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           </div>
         )}
       <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5">
-        <button
-          type="button"
+        <FuseButton
+          label="Save draft"
+          doneLabel="Saved"
+          undoLabel="Undo"
+          undoWindow={4000}
+          fuseThickness={1.5}
+          crossfadeMs={200}
+          pauseOnHover
           disabled={busy}
-          onClick={() => void saveDraft()}
-          className="rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {busy ? "Saving / uploading…" : "Save draft"}
-        </button>
+          onCommit={saveDraft}
+          onUndo={() => setMessage("Draft save canceled. Your changes are still in the editor.")}
+          onPendingChange={(pending) => {
+            setDraftSavePending(pending);
+            if (pending) {
+              setMessage("");
+              setDuplicateProductId(null);
+            }
+          }}
+        />
         <div className="flex gap-2">
           {step > 0 && (
             <button
@@ -973,7 +1025,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           ) : (
             <button
               type="button"
-              disabled={busy}
+              disabled={productActionsDisabled}
               onClick={() => void submit()}
               className="rounded-xl bg-accent px-5 py-3 text-sm font-bold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
