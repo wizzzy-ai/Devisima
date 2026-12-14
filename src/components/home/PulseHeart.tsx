@@ -69,11 +69,17 @@ export default function PulseHeart({
   const viaPointer = useRef(false);
   const shownRef = useRef<Displayed>(shown);
   const logical = useRef<Displayed>({ liked, count: total });
-  logical.current = { liked, count: total };
+  useEffect(() => {
+    logical.current = { liked, count: total };
+  }, [liked, total]);
   const cfg = useRef({ duration, dotSize, overshoot, beat, rollDuration });
-  cfg.current = { duration, dotSize, overshoot, beat, rollDuration };
+  useEffect(() => {
+    cfg.current = { duration, dotSize, overshoot, beat, rollDuration };
+  }, [duration, dotSize, overshoot, beat, rollDuration]);
 
   useEffect(() => {
+    // The external count is synchronized into the animated local count.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTotal(count);
   }, [count]);
 

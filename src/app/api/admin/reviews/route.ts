@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
 
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.ReviewWhereInput = {};
 
     if (status === "verified") {
       where.isVerified = true;

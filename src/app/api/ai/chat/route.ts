@@ -719,8 +719,11 @@ export async function POST(request: Request) {
 
   let groqResponse: Response;
   try {
+    const groqHistory = user && !temporary
+      ? accountHistory.length ? accountHistory : limitAssistantChatHistory(messages.slice(0, -1))
+      : messages;
     const groqMessages = user && !temporary
-      ? [...limitAssistantChatHistory(previous), { role: "user" as const, content: question }]
+      ? [...limitAssistantChatHistory(groqHistory), { role: "user" as const, content: question }]
       : limitAssistantChatHistory(messages);
     const publicContext = { page: context.page, marketIntelligence: context.marketIntelligence, marketplace: context.marketplace, product: context.product };
     groqResponse = await requestAssistant("chat", [

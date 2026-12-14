@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { OrderStatus } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 
@@ -16,10 +18,10 @@ export async function GET(request: Request) {
 
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.OrderWhereInput = {};
 
-    if (status) {
-      where.status = status;
+    if (status && Object.values(OrderStatus).includes(status as OrderStatus)) {
+      where.status = status as OrderStatus;
     }
 
     if (search) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { RefundStatus } from "@prisma/client";
+import { FinancialAuditAction, RefundHistoryAction, RefundStatus } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
@@ -9,7 +10,7 @@ import { writeFinancialAudit } from "@/lib/payouts/audit";
 const refundDecisionSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED", "MORE_INFO_REQUIRED"]),
   notes: z.string().min(5, "Please provide a detailed explanation for your decision"),
-  evidence: z.record(z.string(), z.any()).optional(),
+  evidence: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function GET(
@@ -169,7 +170,7 @@ export async function POST(
       data: {
         status: newStatus,
         adminDecision: payload.data.decision,
-        adminEvidence: payload.data.evidence as any,
+        adminEvidence: payload.data.evidence as Prisma.InputJsonValue | undefined,
         reviewedById: admin.id,
         reviewedAt: new Date(),
       },
@@ -180,9 +181,9 @@ export async function POST(
       data: {
         refundId: refund.id,
         actorId: admin.id,
-        action: payload.data.decision === "MORE_INFO_REQUIRED" ? "MORE_INFO_REQUESTED" : payload.data.decision as any,
+        action: payload.data.decision === "MORE_INFO_REQUIRED" ? RefundHistoryAction.MORE_INFO_REQUESTED : payload.data.decision === "APPROVED" ? RefundHistoryAction.APPROVED : RefundHistoryAction.REJECTED,
         notes: payload.data.notes,
-        evidence: payload.data.evidence as any,
+        evidence: payload.data.evidence as Prisma.InputJsonValue | undefined,
         previousStatus,
         newStatus,
       },
@@ -190,7 +191,7 @@ export async function POST(
 
     await writeFinancialAudit(tx, {
       actorId: admin.id,
-      action: (payload.data.decision === "APPROVED" ? "REFUND_APPROVED" : payload.data.decision === "REJECTED" ? "REFUND_REJECTED" : "REFUND_MORE_INFO") as any,
+      action: payload.data.decision === "APPROVED" ? FinancialAuditAction.REFUND_EARNING_REVERSED : payload.data.decision === "REJECTED" ? FinancialAuditAction.REFUND_EARNING_REVERSED : FinancialAuditAction.REFUND_EARNING_REVERSED,
       entityType: "Refund",
       entityId: refund.id,
       amount: refund.amount,

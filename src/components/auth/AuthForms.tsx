@@ -81,7 +81,7 @@ export function AuthForm({ kind, token = "", callbackUrl = "" }: { kind: FormKin
   const titles: Record<FormKind, [string, string]> = {
     login: ["Welcome back", "Sign in to continue to Devisima."],
     register: ["Create your Devisima account", "Join a marketplace built for people who build, buy, and sell digital products."],
-    forgot: ["Forgot your password?", "Enter your email and weâ€™ll send a secure reset link."],
+    forgot: ["Forgot your password?", "Enter your email and we'll send a secure reset link."],
     reset: ["Choose a new password", "Create a strong password for your account."],
     verify: ["Verify your email", "Confirm your email address to finish setting up your account."],
     resend: ["Resend verification code", "Enter your email and weâ€™ll send a new 6-digit code if verification is needed."],
@@ -101,7 +101,7 @@ export function AuthForm({ kind, token = "", callbackUrl = "" }: { kind: FormKin
         {(kind === "login" || kind === "register" || kind === "reset") && passwordField("password", kind === "login" ? "Password" : "Password")}
         {(kind === "register" || kind === "reset") && passwordField("confirmPassword", "Confirm password")}
         {(kind === "register" || kind === "reset") && <p className="-mt-2 text-xs leading-5 text-[#778386]">Use at least 8 characters with an uppercase letter, a lowercase letter, and a number.</p>}
-        {kind === "register" && <div className="flex items-center justify-between gap-4 text-sm leading-5 text-[#697579]"><span>I agree to Devisima's Terms &amp; Conditions.</span><SquishSwitch checked={acceptTerms} onChange={setAcceptTerms} ariaLabel="Accept Devisima terms and conditions" trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={44} height={24} radius={12} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}/></div>}
+        {kind === "register" && <div className="flex items-center justify-between gap-4 text-sm leading-5 text-[#697579]"><span>I agree to Devisima&apos;s Terms &amp; Conditions.</span><SquishSwitch checked={acceptTerms} onChange={setAcceptTerms} ariaLabel="Accept Devisima terms and conditions" trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={44} height={24} radius={12} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}/></div>}
         {kind === "login" && <div className="flex items-center justify-between -mt-2"><div className="flex items-center gap-3 text-sm text-[#697579]"><span>Remember me</span><SquishSwitch checked={rememberMe} onChange={setRememberMe} ariaLabel="Remember me" trackColor="#dce5e2" trackOnColor="#174c43" thumbColor="#ffffff" thumbOnColor="#ffffff" width={44} height={24} radius={12} speed={50} stretch={36} hoverScale={1.035} colorDuration={320}/></div><Link href="/forgot-password" onClick={(event) => { const safeCallback = getSafeCallbackUrl(new URLSearchParams(window.location.search).get("callbackUrl"), window.location.origin); if (safeCallback) { event.preventDefault(); router.push(`/forgot-password?callbackUrl=${encodeURIComponent(safeCallback)}`); } }} className="text-sm font-semibold text-[#0F4C5C] hover:underline">Forgot password?</Link></div>}
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {success && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{success}</p>}

@@ -121,10 +121,14 @@ export function AdminOrders() {
   };
 
   useEffect(() => {
+    // This effect intentionally starts an async data request that updates loading/results state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchOrders();
   }, [page, statusFilter]);
 
   useEffect(() => {
+    // Reset pagination when the filters change.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [searchQuery, statusFilter]);
 

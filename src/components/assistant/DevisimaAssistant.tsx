@@ -397,7 +397,7 @@ function DevisimaAssistantPanel({
           let guestSnapshot: { messages?: Message[]; draft?: string } | null = null;
           try {
             const rawSnapshot = window.sessionStorage.getItem(guestChatSnapshotKey);
-            if (rawSnapshot) guestSnapshot = JSON.parse(rawSnapshot) as typeof guestSnapshot;
+            if (rawSnapshot) guestSnapshot = JSON.parse(rawSnapshot) as { messages?: Message[]; draft?: string };
           } catch { /* Ignore invalid or unavailable session storage. */ }
           const restoredGuestMessages = guestSnapshot?.messages?.filter((message) =>
             message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string",

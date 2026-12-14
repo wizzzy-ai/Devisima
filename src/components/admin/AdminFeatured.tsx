@@ -92,15 +92,21 @@ export function AdminFeatured() {
   };
 
   useEffect(() => {
+    // This effect intentionally starts an async data request that updates loading/results state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchFeaturedProducts();
   }, [page, searchQuery]);
 
   useEffect(() => {
+    // Reset pagination when the filter changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [searchQuery]);
 
   useEffect(() => {
     if (showAddModal) {
+      // This effect intentionally starts an async data request for the modal.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchAvailableProducts();
     }
   }, [showAddModal, modalSearchQuery]);

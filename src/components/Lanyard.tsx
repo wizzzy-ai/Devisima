@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
 
@@ -906,7 +906,7 @@ const Lanyard = ({
   const settingsRef = useRef<Settings | null>(null);
   const applyRef = useRef<(() => void) | null>(null);
 
-  settingsRef.current = {
+  const settings = useMemo<Settings>(() => ({
     frontImage,
     backImage,
     imageFit: imageFit === 'contain' ? 'contain' : 'cover',
@@ -927,7 +927,11 @@ const Lanyard = ({
     breeze,
     interactive,
     intro
-  };
+  }), [frontImage, backImage, imageFit, cardColor, orientation, finish, cornerRadius, size, anchor, strapLength, strapImage, strapColor, strapWidth, metal, gravity, damping, elasticity, breeze, interactive, intro]);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   useEffect(() => {
     const container = containerRef.current;
