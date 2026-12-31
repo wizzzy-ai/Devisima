@@ -39,9 +39,9 @@ export async function DELETE(_request: Request, { params }: Context) {
     }
     return NextResponse.json({ deletedCount: result.deletedCount });
   } catch (error) {
-    console.error("Failed to remove ZIP files from product draft", { productId: id, error });
+    console.error("Failed to remove product files from product draft", { productId: id, error });
     return NextResponse.json({
-      message: "We could not safely remove the draft ZIP files. Your draft is still saved; please try again.",
+      message: "We could not safely remove the draft product files. Your draft is still saved; please try again.",
     }, { status: 503 });
   }
 }

@@ -250,11 +250,13 @@ async function main() {
     }),
     prisma.category.upsert({
       where: { slug: "social-media-community" },
-      update: {},
+      update: {
+        description: "Launch, grow, and manage your audience. Find ready-made social media apps, community platforms, messaging tools, content schedulers, and analytics dashboards — everything you need to build, automate, and scale your online presence on Devisima. Browse the marketplace to find your next growth tool — or list your own solution and reach thousands of creators and communities.",
+      },
       create: {
         name: "Social Media & Community",
         slug: "social-media-community",
-        description: "Social media, audience, and online community tools",
+        description: "Launch, grow, and manage your audience. Find ready-made social media apps, community platforms, messaging tools, content schedulers, and analytics dashboards — everything you need to build, automate, and scale your online presence on Devisima. Browse the marketplace to find your next growth tool — or list your own solution and reach thousands of creators and communities.",
         order: 25,
       },
     }),
@@ -316,6 +318,32 @@ async function main() {
   });
 
   console.log(`Created ${categories.length} categories`);
+
+  // Seed the Audio, Video & Animation product subtypes (DB-backed Product Type options)
+  const mediaCategory = categories.find((category) => category.slug === "audio-video-animation");
+  if (mediaCategory) {
+    const MEDIA_AUDIO_FIELDS = ["fileFormats", "sampleRateBitDepth", "duration", "assetCount", "licenseTerms", "compatibleSoftware"];
+    const MEDIA_VIDEO_FIELDS = ["fileFormats", "resolution", "frameRate", "duration", "licenseTerms", "compatibleSoftware"];
+    const subtypes = [
+      { key: "music", label: "Music & instrumentals", productType: "AUDIO" as const, fields: MEDIA_AUDIO_FIELDS, previewKind: "AUDIO" as const, acceptsPreviewMedia: ["audio"], order: 1 },
+      { key: "sound-effects", label: "Sound effects", productType: "AUDIO" as const, fields: MEDIA_AUDIO_FIELDS, previewKind: "AUDIO" as const, acceptsPreviewMedia: ["audio"], order: 2 },
+      { key: "voiceover", label: "Voice-over packs", productType: "AUDIO" as const, fields: MEDIA_AUDIO_FIELDS, previewKind: "AUDIO" as const, acceptsPreviewMedia: ["audio"], order: 3 },
+      { key: "footage", label: "Stock footage", productType: "VIDEO" as const, fields: MEDIA_VIDEO_FIELDS, previewKind: "VIDEO" as const, acceptsPreviewMedia: ["video"], order: 4 },
+      { key: "editing-template", label: "Video templates", productType: "VIDEO" as const, fields: ["compatibleSoftware", "fileFormats", "resolution", "licenseTerms"], previewKind: "VIDEO" as const, acceptsPreviewMedia: ["video", "image"], order: 5 },
+      { key: "motion-graphics", label: "Motion graphics", productType: "ANIMATION" as const, fields: MEDIA_VIDEO_FIELDS, previewKind: "ANIMATION" as const, acceptsPreviewMedia: ["video", "image", "lottie"], order: 6 },
+      { key: "logo-animation", label: "Logo animations", productType: "ANIMATION" as const, fields: MEDIA_VIDEO_FIELDS, previewKind: "ANIMATION" as const, acceptsPreviewMedia: ["video", "image", "lottie"], order: 7 },
+      { key: "lottie", label: "Lottie animations", productType: "ANIMATION" as const, fields: ["compatibleSoftware", "fileFormats", "duration", "assetCount", "licenseTerms"], previewKind: "ANIMATION" as const, acceptsPreviewMedia: ["lottie", "image", "video"], order: 8 },
+      { key: "three-d", label: "3D animation assets", productType: "ANIMATION" as const, fields: ["compatibleSoftware", "fileFormats", "resolution", "licenseTerms"], previewKind: "ANIMATION" as const, acceptsPreviewMedia: ["video", "image"], order: 9 },
+    ];
+    for (const subtype of subtypes) {
+      await prisma.productSubtype.upsert({
+        where: { categoryId_key: { categoryId: mediaCategory.id, key: subtype.key } },
+        update: { label: subtype.label, productType: subtype.productType, fields: subtype.fields, previewKind: subtype.previewKind, acceptsPreviewMedia: subtype.acceptsPreviewMedia, order: subtype.order },
+        create: { categoryId: mediaCategory.id, ...subtype },
+      });
+    }
+    console.log(`Seeded ${subtypes.length} audio/video/animation subtypes`);
+  }
 
   // Remove the exact legacy sample products created by this seed file.
   const sampleProductSlugs = [

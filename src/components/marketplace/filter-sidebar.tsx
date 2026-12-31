@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { ProductType } from "@prisma/client";
 import { Check, SlidersHorizontal } from "lucide-react";
+import { normalizeMarketplaceTag } from "@/lib/catalog/tag-suggestions";
 
 interface FilterSidebarProps {
   categories: Array<{ id: string; name: string; slug: string; icon?: string | null }>;
+  subtypes?: Array<{ key: string; label: string }>;
+  tags?: string[];
 }
 
-export function FilterSidebar({ categories }: FilterSidebarProps) {
+export function FilterSidebar({ categories, subtypes = [], tags = [] }: FilterSidebarProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -17,18 +20,21 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
 
   const currentCategory = searchParams.get("category");
   const currentProductType = searchParams.get("productType") as ProductType | null;
+  const currentSubtype = searchParams.get("subtype");
+  const currentTag = normalizeMarketplaceTag(searchParams.get("tag") ?? "") || null;
   const currentMinPrice = searchParams.get("minPrice");
   const currentMaxPrice = searchParams.get("maxPrice");
   const currentMinRating = searchParams.get("minRating");
   const currentSort = searchParams.get("sort");
 
-  const updateFilter = (key: string, value: string | null) => {
+  const updateFilter = (key: string, value: string | null, extraDeletes: string[] = []) => {
     const params = new URLSearchParams(searchParams);
     if (value) {
       params.set(key, value);
     } else {
       params.delete(key);
     }
+    for (const extra of extraDeletes) params.delete(extra);
     params.delete("page");
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -37,7 +43,7 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
     router.push(pathname);
   };
 
-  const hasActiveFilters = currentCategory || currentProductType || currentMinPrice || currentMaxPrice || currentMinRating;
+  const hasActiveFilters = currentCategory || currentProductType || currentSubtype || currentTag || currentMinPrice || currentMaxPrice || currentMinRating;
 
   useEffect(() => {
     const desktopBreakpoint = window.matchMedia("(min-width: 64rem)");
@@ -80,7 +86,7 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
                 key={category.id}
                 label={category.name}
                 selected={currentCategory === category.slug}
-                onClick={() => updateFilter("category", currentCategory === category.slug ? null : category.slug)}
+                onClick={() => updateFilter("category", currentCategory === category.slug ? null : category.slug, ["subtype", "tag"])}
               />
             ))}
           </div>
@@ -100,6 +106,40 @@ export function FilterSidebar({ categories }: FilterSidebarProps) {
             ))}
           </div>
         </section>
+
+        {/* Subtype */}
+        {subtypes.length > 0 && (
+          <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+            <h3 className="text-sm font-semibold text-foreground">Subtype</h3>
+            <div className="grid max-h-56 gap-2 overflow-y-auto overscroll-contain pr-1">
+              {subtypes.map((subtype) => (
+                <FilterChoice
+                  key={subtype.key}
+                  label={subtype.label}
+                  selected={currentSubtype === subtype.key}
+                  onClick={() => updateFilter("subtype", currentSubtype === subtype.key ? null : subtype.key)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Tags */}
+        {tags.length > 0 && (
+          <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">
+            <h3 className="text-sm font-semibold text-foreground">Tags</h3>
+            <div className="grid max-h-56 gap-2 overflow-y-auto overscroll-contain pr-1">
+              {tags.slice(0, 14).map((tag) => (
+                <FilterChoice
+                  key={tag}
+                  label={`#${tag}`}
+                  selected={currentTag === tag}
+                  onClick={() => updateFilter("tag", currentTag === tag ? null : tag)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Price Range */}
         <section className="space-y-3 rounded-2xl border border-border bg-muted/20 p-3">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Pencil, Trash2, Search, FolderKanban, Package, Check, X, ArrowUp, ArrowDown, AlertCircle, Save, Eye, EyeOff } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, FolderKanban, Package, Check, X, ArrowUp, ArrowDown, AlertCircle, Save, Eye, EyeOff, Tags } from "lucide-react";
+import { AdminCategorySubtypes } from "@/components/admin/AdminCategorySubtypes";
 
 type Category = {
   id: string;
@@ -11,6 +12,7 @@ type Category = {
   icon: string | null;
   order: number;
   isActive: boolean;
+  config?: unknown;
   _count?: {
     products: number;
   };
@@ -23,7 +25,20 @@ type CategoryFormData = {
   icon: string;
   order: number;
   isActive: boolean;
+  configJson: string;
 };
+
+function parseConfigJson(raw: string): { ok: true; value: Record<string, unknown> | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false };
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false };
+  }
+}
 
 export function AdminCategories({ categories: initialCategories }: { categories: Category[] }) {
   const [categories, setCategories] = useState<Category[]>(initialCategories);
@@ -32,6 +47,7 @@ export function AdminCategories({ categories: initialCategories }: { categories:
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [subtypesCategory, setSubtypesCategory] = useState<Category | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [formData, setFormData] = useState<CategoryFormData>({
@@ -41,6 +57,7 @@ export function AdminCategories({ categories: initialCategories }: { categories:
     icon: "",
     order: 0,
     isActive: true,
+    configJson: "",
   });
 
   const filteredCategories = categories.filter((cat) => {
@@ -71,15 +88,28 @@ export function AdminCategories({ categories: initialCategories }: { categories:
       icon: "",
       order: 0,
       isActive: true,
+      configJson: "",
     });
+  };
+
+  const buildPayload = (): Record<string, unknown> | null => {
+    const { configJson, ...rest } = formData;
+    const config = parseConfigJson(configJson);
+    if (!config.ok) {
+      setMessage({ type: "error", text: "Category config must be valid JSON object syntax (or left empty to use defaults)." });
+      return null;
+    }
+    return { ...rest, config: config.value };
   };
 
   const handleCreate = async () => {
     try {
+      const payload = buildPayload();
+      if (!payload) return;
       const response = await fetch("/api/admin/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -107,6 +137,7 @@ export function AdminCategories({ categories: initialCategories }: { categories:
       icon: category.icon || "",
       order: category.order,
       isActive: category.isActive,
+      configJson: category.config ? JSON.stringify(category.config, null, 2) : "",
     });
   };
 
@@ -114,10 +145,12 @@ export function AdminCategories({ categories: initialCategories }: { categories:
     if (!editingId) return;
 
     try {
+      const payload = buildPayload();
+      if (!payload) return;
       const response = await fetch(`/api/admin/categories/${editingId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -315,6 +348,16 @@ export function AdminCategories({ categories: initialCategories }: { categories:
                 placeholder="Brief description of this category..."
               />
             </div>
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-foreground mb-2">Submission Config (JSON, optional)</label>
+              <textarea
+                value={formData.configJson}
+                onChange={(e) => setFormData({ ...formData, configJson: e.target.value })}
+                rows={5}
+                className="w-full rounded-xl border border-border bg-background px-4 py-2.5 font-mono text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all resize-y"
+                placeholder='Optional JSON override for product types, fields, formats and preview rules. Leave empty to use built-in defaults.'
+              />
+            </div>
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">Icon (emoji or icon name)</label>
               <input
@@ -401,6 +444,16 @@ export function AdminCategories({ categories: initialCategories }: { categories:
                             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                             rows={2}
                             className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all resize-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-sm font-medium text-foreground mb-2">Submission Config (JSON, optional)</label>
+                          <textarea
+                            value={formData.configJson}
+                            onChange={(e) => setFormData({ ...formData, configJson: e.target.value })}
+                            rows={4}
+                            className="w-full rounded-xl border border-border bg-background px-4 py-2.5 font-mono text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all resize-y"
+                            placeholder="Optional JSON override. Leave empty to use built-in defaults."
                           />
                         </div>
                         <div>
@@ -501,6 +554,13 @@ export function AdminCategories({ categories: initialCategories }: { categories:
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
+                            onClick={() => setSubtypesCategory(category)}
+                            className="p-2 rounded-lg hover:bg-muted transition-colors"
+                            title="Manage product subtypes"
+                          >
+                            <Tags className="h-4 w-4" />
+                          </button>
+                          <button
                             onClick={() => handleEdit(category)}
                             className="p-2 rounded-lg hover:bg-muted transition-colors"
                             title="Edit"
@@ -535,6 +595,10 @@ export function AdminCategories({ categories: initialCategories }: { categories:
           </div>
         )}
       </div>
+
+      {subtypesCategory && (
+        <AdminCategorySubtypes category={{ id: subtypesCategory.id, name: subtypesCategory.name }} onClose={() => setSubtypesCategory(null)} />
+      )}
 
       {deleteId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

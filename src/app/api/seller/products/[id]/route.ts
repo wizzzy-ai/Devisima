@@ -4,6 +4,9 @@ import { getSellerApiUser } from "@/lib/products/access";
 import { removePrivateAsset } from "@/lib/products/private-storage";
 import { getProductDraftError, productDraftSchema } from "@/lib/products/validation";
 import { findDuplicateProductTitle } from "@/lib/products/find-duplicate-title";
+import { mediaKindOf } from "@/lib/catalog";
+import { resolveProductCategoryFields } from "@/lib/catalog/resolve-product";
+import { hydrateCategoryConfig, resolveProductSubtype } from "@/lib/catalog/subtypes";
 
 type Context = { params: Promise<{ id: string }> };
 const nullable = (value: string | undefined) => value?.trim() || null;
@@ -23,7 +26,7 @@ export async function PATCH(request: Request, { params }: Context) {
   const { id } = await params;
   const parsed = productDraftSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: getProductDraftError(parsed.error) }, { status: 400 });
-  const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, select: { id: true, status: true } });
+  const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, select: { id: true, status: true, attributes: true, subtypeId: true } });
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
   if (product.status === "ARCHIVED") return NextResponse.json({ message: "Archived products cannot be edited." }, { status: 409 });
   const duplicate = await findDuplicateProductTitle({ sellerId: access.user.id, title: parsed.data.title, excludeProductId: id });
@@ -33,8 +36,27 @@ export async function PATCH(request: Request, { params }: Context) {
       existingProductId: duplicate.id,
     }, { status: 409 });
   }
-  const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true } });
+  const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true, slug: true, config: true } });
   if (!category) return NextResponse.json({ message: "Choose an active category." }, { status: 400 });
+  // When the client omits attributes (older editors), re-validate the stored ones
+  // against the (possibly new) product type so irrelevant metadata is stripped.
+  const attributesInput = parsed.data.attributes ?? product.attributes;
+  const subtype = await resolveProductSubtype({
+    categoryId: category.id,
+    mediaKind: mediaKindOf(attributesInput) ?? mediaKindOf(product.attributes),
+    explicitId: parsed.data.subtypeId,
+    currentSubtypeId: product.subtypeId,
+  });
+  if (subtype.error) return NextResponse.json({ message: subtype.error }, { status: 400 });
+  const finalAttributesInput = subtype.subtype
+    ? {
+        ...(typeof attributesInput === "object" && attributesInput !== null && !Array.isArray(attributesInput) ? attributesInput as Record<string, unknown> : {}),
+        mediaKind: subtype.subtype.key,
+      }
+    : attributesInput;
+  const hydratedCategory = await hydrateCategoryConfig(category, { enabledOnly: true, includeKeys: [mediaKindOf(product.attributes) ?? ""] });
+  const categoryFields = resolveProductCategoryFields(hydratedCategory, parsed.data.productType, finalAttributesInput, parsed.data.previewKind, { demoUrl: parsed.data.demoUrl });
+  if (!categoryFields.ok) return NextResponse.json({ message: categoryFields.message }, { status: 400 });
   const updated = await db.product.updateMany({
     where: { id, sellerId: access.user.id, status: product.status },
     data: {
@@ -44,6 +66,9 @@ export async function PATCH(request: Request, { params }: Context) {
       price: parsed.data.price,
       compareAtPrice: parsed.data.compareAtPrice ?? null,
       productType: parsed.data.productType,
+      previewKind: categoryFields.previewKind,
+      attributes: categoryFields.attributes,
+      subtypeId: subtype.subtype?.id ?? null,
       licenseType: parsed.data.licenseType,
       categoryId: category.id,
       technologies: parsed.data.technologies,

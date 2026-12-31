@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { z } from "zod";
@@ -10,6 +11,7 @@ const categoryUpdateSchema = z.object({
   icon: z.string().optional(),
   order: z.number().int().min(0).optional(),
   isActive: z.boolean().optional(),
+  config: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 // GET - Single category
@@ -89,6 +91,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ cate
         ...(parsed.data.icon !== undefined && { icon: parsed.data.icon }),
         ...(parsed.data.order !== undefined && { order: parsed.data.order }),
         ...(parsed.data.isActive !== undefined && { isActive: parsed.data.isActive }),
+        ...(parsed.data.config !== undefined && { config: parsed.data.config === null ? Prisma.DbNull : (parsed.data.config as Prisma.InputJsonValue) }),
       },
     });
 

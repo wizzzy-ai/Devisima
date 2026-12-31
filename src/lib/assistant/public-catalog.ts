@@ -25,20 +25,23 @@ const searchPlan = z.object({
   min: z.number().min(0).max(100_000_000).nullable(),
   max: z.number().min(0).max(100_000_000).nullable(),
   currency: z.string().length(3).refine(isSupportedCurrency).nullable(),
+  subtype: z.string().max(60).nullable(),
   useful: z.boolean(),
 }).refine(({ min, max }) => min === null || max === null || min <= max);
 
 const compactPublicProduct = {
-  id: true, slug: true, title: true, price: true, currency: true, productType: true, demoUrl: true,
+  id: true, slug: true, title: true, price: true, currency: true, productType: true, previewKind: true, demoUrl: true,
   images: true, framework: true, technologies: true, licenseType: true,
   shortDescription: true, description: true, documentationSummary: true, features: true, requirements: true, tags: true,
   category: { select: { name: true } },
-  assets: { where: { kind: "IMAGE" }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], take: 6, select: { id: true } },
+  subtype: { select: { label: true, key: true } },
+  assets: { where: { kind: { in: ["IMAGE", "PREVIEW"] } }, orderBy: [{ isCover: "desc" }, { createdAt: "asc" }], take: 8, select: { id: true, kind: true, mimeType: true, fileName: true, isCover: true } },
 } satisfies Prisma.ProductSelect;
 
 export type AssistantProductCard = {
   id: string; slug: string; title: string; price: number; currency: string; image: string | null; screenshots: string[]; demoUrl: string | null; reason: string;
-  category: string; productType: string; licenseType: string; framework: string | null; technologies: string[]; features: string[];
+  category: string; productType: string; previewKind: string; subtype: string | null; previewAssets: { id: string; mimeType: string; fileName: string }[];
+  licenseType: string; framework: string | null; technologies: string[]; features: string[];
 };
 
 const searchText: Record<z.infer<typeof searchPlan>["groups"][number]["field"], Prisma.Sql> = {
@@ -78,12 +81,19 @@ export async function discoverProducts(input: {
   query: string; history: string[]; preferredCurrency: string; interests: string[];
   ratesFromNgn: Record<string, string>; signal?: AbortSignal;
 }) {
-  const categories = await db.category.findMany({ where: { isActive: true }, select: { slug: true, name: true }, take: 100 });
-  const plan = await assistantJson("discovery", `Translate the shopper's latest request and follow-up context into a catalog search plan. Return {useful,category,license,min,max,currency,groups}. useful is false for unclear or unrelated requests. If the buyer wants suggestions based on their interests and interestsAvailable is true, useful may be true without filters. category is an exact provided slug or null. license is PERSONAL, COMMERCIAL, EXTENDED or null. min/max are amounts in major units; use null for absent limits, prefer preferredCurrency for an unspecified currency, and use ISO codes (uppercase). Honor strict bounds (e.g. under NGN 100 means at most NGN 99). Each group is {field,alternatives}, with fields technology (language or tool), framework, functionality, compatibility. Groups are ANDed; alternatives within each group are ORed phrases from likely English catalog vocabulary. Include common spellings and meaningful synonyms, preserve required constraints, and avoid incidental detail or generic filler. Prioritize project purpose in recommendations. Only carry previous requirements into dependent follow-ups. Optional interests are ranking hints handled separately by the server.`, {
+  const [categories, subtypes] = await Promise.all([
+    db.category.findMany({ where: { isActive: true }, select: { slug: true, name: true }, take: 100 }),
+    db.productSubtype.findMany({ where: { enabled: true }, select: { key: true, label: true }, take: 100, orderBy: { label: "asc" } }),
+  ]);
+  const plan = await assistantJson("discovery", `Translate the shopper's latest request and follow-up context into a catalog search plan. Return {useful,category,license,min,max,currency,subtype,groups}. useful is false for unclear or unrelated requests. If the buyer wants suggestions based on their interests and interestsAvailable is true, useful may be true without filters. category is an exact provided slug or null. license is PERSONAL, COMMERCIAL, EXTENDED or null. subtype is an exact key from the provided subtypes list or null — use it only when the buyer names a specific product subtype (e.g. lottie animations, stock footage). min/max are amounts in major units; use null for absent limits, prefer preferredCurrency for an unspecified currency, and use ISO codes (uppercase). Honor strict bounds (e.g. under NGN 100 means at most NGN 99). Each group is {field,alternatives}, with fields technology (language or tool), framework, functionality, compatibility. Groups are ANDed; alternatives within each group are ORed phrases from likely English catalog vocabulary. Include common spellings and meaningful synonyms, preserve required constraints, and avoid incidental detail or generic filler. Prioritize project purpose in recommendations. Only carry previous requirements into dependent follow-ups. Optional interests are ranking hints handled separately by the server.`, {
     request: cleanEvidence(input.query), previousRequests: input.history.map(cleanEvidence),
     preferredCurrency: input.preferredCurrency, interestsAvailable: Boolean(input.interests.length), categories,
+    subtypes: subtypes.map(({ key, label }) => ({ key, label })),
   }, searchPlan, input.signal);
   const category = categories.find(({ slug }) => slug === plan.category)?.slug;
+  const subtypeKey = plan.subtype
+    ? subtypes.find((s) => s.key === plan.subtype || s.label.toLowerCase() === plan.subtype?.toLowerCase())?.key ?? null
+    : null;
   const broadProductRequest = /\b(?:find|show|recommend|suggest|browse|available)\b.{0,60}\b(?:products?|project|software|apps?|templates?|anything)\b/i.test(input.query);
   if ((!plan.useful && !broadProductRequest) || (plan.useful && plan.category && !category)) {
     return { products: [], category: null, searched: false };
@@ -96,6 +106,7 @@ export async function discoverProducts(input: {
   const conditions = [
     Prisma.sql`p."status" = 'PUBLISHED' AND p."adminRestrictedAt" IS NULL AND u."status" = 'ACTIVE' AND u."role" = 'SELLER' AND u."sellerSuspendedAt" IS NULL`,
     ...(category ? [Prisma.sql`c."slug" = ${category}`] : []),
+    ...(subtypeKey ? [Prisma.sql`(p."subtypeId" IN (SELECT "id" FROM "ProductSubtype" WHERE "key" = ${subtypeKey}) OR p."attributes"->>'mediaKind' = ${subtypeKey})`] : []),
     ...(plan.license ? [Prisma.sql`p."licenseType"::text = ${plan.license}`] : []),
     ...plan.groups.map(({ field, alternatives }) => Prisma.sql`(${Prisma.join(alternatives.map((value) => {
       const parameter = field === "technology" || field === "framework"
@@ -176,7 +187,7 @@ export async function discoverProducts(input: {
     const product = byId.get(id);
     if (!product) return [];
     const screenshots = [...new Set([
-      ...product.assets.map((asset) => `/api/products/assets/${asset.id}`),
+      ...product.assets.filter((asset) => asset.kind === "IMAGE").map((asset) => `/api/products/assets/${asset.id}`),
       ...product.images,
     ])].filter((src) => /^\/(?!\/)/.test(src) || /^https:\/\//i.test(src)).slice(0, 6);
     const image = screenshots[0] ?? null;
@@ -185,7 +196,7 @@ export async function discoverProducts(input: {
     const relevantEvidence = [...product.features, ...product.requirements, ...product.tags]
       .filter((text) => matchTerms.some((word) => text.toLowerCase().includes(word)))
       .slice(0, 2);
-    const reason = cleanEvidence([...(relevantEvidence.length ? relevantEvidence : [product.shortDescription]), stack.join(", "), product.category.name].filter(Boolean).join(" · ")).slice(0, 420);
+    const reason = cleanEvidence([...(relevantEvidence.length ? relevantEvidence : [product.shortDescription]), stack.join(", "), product.subtype?.label, product.category.name].filter(Boolean).join(" · ")).slice(0, 420);
     return [{
       id,
       slug: product.slug,
@@ -198,6 +209,9 @@ export async function discoverProducts(input: {
       reason,
       category: product.category.name,
       productType: product.productType,
+      previewKind: product.previewKind,
+      subtype: product.subtype?.label ?? null,
+      previewAssets: product.assets.filter((asset) => asset.kind === "PREVIEW"),
       licenseType: product.licenseType,
       framework: product.framework,
       technologies: product.technologies.slice(0, 8),

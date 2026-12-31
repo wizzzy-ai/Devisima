@@ -3,6 +3,9 @@ import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
 import { getProductDraftError, productDraftSchema } from "@/lib/products/validation";
 import { findDuplicateProductTitle } from "@/lib/products/find-duplicate-title";
+import { mediaKindOf } from "@/lib/catalog";
+import { resolveProductCategoryFields } from "@/lib/catalog/resolve-product";
+import { hydrateCategoryConfig, resolveProductSubtype } from "@/lib/catalog/subtypes";
 import { randomUUID } from "node:crypto";
 
 const nullable = (value: string | undefined) => value?.trim() || null;
@@ -36,8 +39,16 @@ export async function POST(request: Request) {
   if (!access.user) return access.response;
   const parsed = productDraftSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: getProductDraftError(parsed.error) }, { status: 400 });
-  const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true } });
+  const category = await db.category.findFirst({ where: { id: parsed.data.categoryId, isActive: true }, select: { id: true, slug: true, config: true } });
   if (!category) return NextResponse.json({ message: "Choose an active category." }, { status: 400 });
+  const subtype = await resolveProductSubtype({ categoryId: category.id, mediaKind: mediaKindOf(parsed.data.attributes), explicitId: parsed.data.subtypeId });
+  if (subtype.error) return NextResponse.json({ message: subtype.error }, { status: 400 });
+  const attributesInput = subtype.subtype
+    ? { ...(parsed.data.attributes ?? {}), mediaKind: subtype.subtype.key }
+    : parsed.data.attributes;
+  const hydratedCategory = await hydrateCategoryConfig(category, { enabledOnly: true });
+  const categoryFields = resolveProductCategoryFields(hydratedCategory, parsed.data.productType, attributesInput, parsed.data.previewKind, { demoUrl: parsed.data.demoUrl });
+  if (!categoryFields.ok) return NextResponse.json({ message: categoryFields.message }, { status: 400 });
   const duplicate = await findDuplicateProductTitle({ sellerId: access.user.id, title: parsed.data.title });
   if (duplicate) {
     return NextResponse.json({
@@ -54,6 +65,9 @@ export async function POST(request: Request) {
       price: parsed.data.price,
       compareAtPrice: parsed.data.compareAtPrice ?? null,
       productType: parsed.data.productType,
+      previewKind: categoryFields.previewKind,
+      attributes: categoryFields.attributes,
+      subtypeId: subtype.subtype?.id ?? null,
       licenseType: parsed.data.licenseType,
       categoryId: category.id,
       sellerId: access.user.id,

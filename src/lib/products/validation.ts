@@ -1,4 +1,4 @@
-import { LicenseType, ProductType } from "@prisma/client";
+import { LicenseType, PreviewKind, ProductType } from "@prisma/client";
 import { z } from "zod";
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().default("");
@@ -15,6 +15,9 @@ export const productDraftSchema = z.object({
   description: z.string().trim().min(20, "Add a full product description.").max(12000),
   categoryId: z.string().trim().min(1, "Choose an active category."),
   productType: z.nativeEnum(ProductType),
+  previewKind: z.nativeEnum(PreviewKind).optional(),
+  attributes: z.record(z.string().max(60), z.union([z.string().max(4000), z.number(), z.boolean()])).optional(),
+  subtypeId: z.string().trim().max(60).optional(),
   price: z.number().int().min(0).max(100_000_000),
   compareAtPrice: z.number().int().min(0).max(100_000_000).nullable().optional(),
   licenseType: z.nativeEnum(LicenseType),
@@ -77,6 +80,6 @@ export function validateProductForReview(product: {
   if (product.price < 1) return "Set a price greater than zero before submitting.";
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(product.version)) return "Enter a valid semantic version.";
   if (!hasCover && !product.demoUrl) return "Add a demo URL or upload a cover image before submitting.";
-  if (privateFileCount < 1) return "Upload at least one private product ZIP before submitting.";
+  if (privateFileCount < 1) return "Upload at least one product file before submitting.";
   return null;
 }

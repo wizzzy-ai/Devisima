@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { z } from "zod";
@@ -10,6 +11,7 @@ const categorySchema = z.object({
   icon: z.string().optional(),
   order: z.number().int().min(0).optional(),
   isActive: z.boolean().optional(),
+  config: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 // GET - List all categories
@@ -72,6 +74,7 @@ export async function POST(request: Request) {
         icon: parsed.data.icon,
         order: parsed.data.order ?? 0,
         isActive: parsed.data.isActive ?? true,
+        ...(parsed.data.config !== undefined ? { config: parsed.data.config === null ? Prisma.DbNull : (parsed.data.config as Prisma.InputJsonValue) } : {}),
       },
     });
 

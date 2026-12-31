@@ -19,6 +19,28 @@ async function withDatabaseFallback<T>(fallback: T, operation: () => Promise<T>)
   }
 }
 
+async function findTagMatchedProductIds(search: string) {
+  const term = search.trim().slice(0, 120);
+  if (!term) return [];
+  return db.$queryRaw<{ id: string }[]>`
+    SELECT p."id"
+    FROM "Product" p
+    JOIN "User" u ON u."id" = p."sellerId"
+    WHERE p."status" = 'PUBLISHED'
+      AND p."adminRestrictedAt" IS NULL
+      AND u."status" = 'ACTIVE'
+      AND u."role" = 'SELLER'
+      AND u."sellerSuspendedAt" IS NULL
+      AND EXISTS (
+        SELECT 1
+        FROM unnest(p."tags") AS t(tag)
+        WHERE strpos(lower(t.tag), lower(${term})) > 0
+      )
+    ORDER BY p."publishedAt" DESC NULLS LAST, p."id" ASC
+    LIMIT 500
+  `;
+}
+
 export async function getMarketplaceStats(): Promise<MarketplaceStats> {
   const fallback: MarketplaceStats = {
     products: 0,
@@ -74,10 +96,12 @@ export interface MarketplaceFilters {
   search?: string;
   category?: string;
   productType?: ProductType;
+  subtype?: string;
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
   technologies?: string[];
+  tags?: string[];
   sort?: "featured" | "popular" | "newest" | "rating" | "price-asc" | "price-desc";
   page?: number;
   limit?: number;
@@ -95,6 +119,7 @@ export interface MarketplaceResult {
     currency: string;
     compareAtPrice: number | null;
     productType: ProductType;
+    subtype?: { label: string; key: string } | null;
     licenseType: LicenseType;
     technologies: string[];
     features: string[];
@@ -137,10 +162,12 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
     search,
     category,
     productType,
+    subtype,
     minPrice,
     maxPrice,
     minRating,
     technologies,
+    tags,
     sort = "newest",
     page = 1,
     limit = 24,
@@ -154,11 +181,13 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
 
   // Search across multiple fields
   if (search) {
+    const tagMatchedIds = await findTagMatchedProductIds(search);
     where.OR = [
       { title: { contains: search, mode: "insensitive" } },
       { shortDescription: { contains: search, mode: "insensitive" } },
       { description: { contains: search, mode: "insensitive" } },
       { technologies: { hasSome: [search] } },
+      ...(tagMatchedIds.length ? [{ id: { in: tagMatchedIds.map(({ id }) => id) } }] : []),
     ];
   }
 
@@ -172,6 +201,18 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
   // Product type filter
   if (productType) {
     where.productType = productType;
+  }
+
+  // Subtype filter — matches the FK and the legacy attributes.mediaKind value
+  if (subtype) {
+    where.AND = [
+      {
+        OR: [
+          { subtype: { key: subtype } },
+          { attributes: { path: ["mediaKind"], equals: subtype } },
+        ],
+      },
+    ];
   }
 
   // Price range filter
@@ -189,6 +230,11 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
   // Technology filter
   if (technologies && technologies.length > 0) {
     where.technologies = { hasSome: technologies };
+  }
+
+  // Tag filter
+  if (tags && tags.length > 0) {
+    where.tags = { hasSome: tags };
   }
 
   // Sorting
@@ -229,10 +275,12 @@ export async function getMarketplaceProducts(filters: MarketplaceFilters = {}): 
         shortDescription: true,
         images: true,
         demoUrl: true,
+        assets: { where: { kind: "PREVIEW" }, orderBy: { createdAt: "asc" }, take: 2, select: { id: true, kind: true, mimeType: true, fileName: true } },
         price: true,
         currency: true,
         compareAtPrice: true,
-        productType: true,
+        productType: true, previewKind: true,
+        subtype: { select: { label: true, key: true } },
         licenseType: true,
         technologies: true,
         features: true,
@@ -292,10 +340,11 @@ export async function getFeaturedProducts(limit = 6) {
         shortDescription: true,
         images: true,
         demoUrl: true,
+        assets: { where: { kind: "PREVIEW" }, orderBy: { createdAt: "asc" }, take: 2, select: { id: true, kind: true, mimeType: true, fileName: true } },
         price: true,
         currency: true,
         compareAtPrice: true,
-        productType: true,
+        productType: true, previewKind: true,
         licenseType: true,
         technologies: true,
         features: true,
@@ -341,10 +390,11 @@ export async function getPopularSolutions(limit = 6) {
         shortDescription: true,
         images: true,
         demoUrl: true,
+        assets: { where: { kind: "PREVIEW" }, orderBy: { createdAt: "asc" }, take: 2, select: { id: true, kind: true, mimeType: true, fileName: true } },
         price: true,
         currency: true,
         compareAtPrice: true,
-        productType: true,
+        productType: true, previewKind: true,
         licenseType: true,
         technologies: true,
         features: true,
@@ -427,10 +477,11 @@ export async function getNewProducts(limit = 8) {
         shortDescription: true,
         images: true,
         demoUrl: true,
+        assets: { where: { kind: "PREVIEW" }, orderBy: { createdAt: "asc" }, take: 2, select: { id: true, kind: true, mimeType: true, fileName: true } },
         price: true,
         currency: true,
         compareAtPrice: true,
-        productType: true,
+        productType: true, previewKind: true,
         licenseType: true,
         technologies: true,
         features: true,

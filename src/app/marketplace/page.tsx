@@ -13,6 +13,8 @@ import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db/prisma";
 import { Navbar } from "@/components/layout/Navbar";
 import { MarketplaceSearchTracker } from "@/components/analytics/MarketplaceSearchTracker";
+import { getMarketplaceTagCatalog } from "@/lib/catalog/tag-catalog";
+import { normalizeMarketplaceTag, summarizeMarketplaceTags } from "@/lib/catalog/tag-suggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
 export default async function MarketplacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; productType?: string; minPrice?: string; maxPrice?: string; minRating?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; productType?: string; subtype?: string; tag?: string; minPrice?: string; maxPrice?: string; minRating?: string; sort?: string; page?: string }>;
 }) {
   const params = await searchParams;
   const pageValue = Number.parseInt(params.page || "1", 10);
@@ -33,20 +35,35 @@ export default async function MarketplacePage({
     search: params.q,
     category: params.category,
     productType: parseProductType(params.productType),
+    subtype: typeof params.subtype === "string" && /^[a-z0-9-]{1,60}$/.test(params.subtype) ? params.subtype : undefined,
     minPrice: parseInteger(params.minPrice),
     maxPrice: parseInteger(params.maxPrice),
     minRating: parseInteger(params.minRating),
+    tags: parseTags(params.tag),
     sort: parseSort(params.sort),
     page,
     limit: 24,
   };
 
-  const [products, categories, featuredProducts, user] = await Promise.all([
+  const [products, categories, featuredProducts, user, subtypes, tagCatalog] = await Promise.all([
     getMarketplaceProducts(filters),
     getCategories(),
     getFeaturedProducts(6),
     getCurrentUser(),
+    params.category
+      ? db.productSubtype.findMany({
+          where: { enabled: true, category: { slug: params.category } },
+          select: { key: true, label: true },
+          orderBy: [{ order: "asc" }, { label: "asc" }],
+        })
+      : Promise.resolve([]),
+    getMarketplaceTagCatalog(params.category ? { categorySlug: params.category, limit: 1600 } : { limit: 2400 }),
   ]);
+  const tagOptions = summarizeMarketplaceTags(tagCatalog, 18).map(({ tag }) => tag);
+  for (const tag of filters.tags ?? []) {
+    if (!tagOptions.includes(tag)) tagOptions.unshift(tag);
+  }
+  tagOptions.length = Math.min(tagOptions.length, 18);
   const productIds = [...new Set([...products.products, ...featuredProducts].map((product) => product.id))];
   const wishlistItems = user?.status === "ACTIVE" && productIds.length
     ? await db.wishlistItem.findMany({
@@ -90,7 +107,7 @@ export default async function MarketplacePage({
         </div>
         <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
           <Suspense fallback={<div className="h-12 lg:w-60" />}>
-            <FilterSidebar categories={categories} />
+            <FilterSidebar categories={categories} subtypes={subtypes} tags={tagOptions} />
           </Suspense>
 
           <main className="min-w-0 flex-1">
@@ -126,4 +143,10 @@ function parseInteger(value?: string) {
   if (!value || !/^-?\d+$/.test(value)) return undefined;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function parseTags(value?: string) {
+  if (!value) return undefined;
+  const tags = [...new Set(value.split(",").map(normalizeMarketplaceTag).filter(Boolean))].slice(0, 8);
+  return tags.length ? tags : undefined;
 }

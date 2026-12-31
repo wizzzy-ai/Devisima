@@ -2,25 +2,42 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductAsset } from "@prisma/client";
 import { ArrowRight, Check, CheckCircle2, Circle, Clock3, LoaderCircle, PackageCheck, Play } from "lucide-react";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
 import { formatProductListItems, parseProductListText } from "@/lib/products/list-format";
 import { productDraftRetentionDays } from "@/lib/products/draft-retention";
-import { productZipMaxBytes } from "@/lib/products/zip-upload";
+import {
+  ATTRIBUTE_FIELDS,
+  fileAcceptHint,
+  filesStepCopy,
+  findProductTypeConfig,
+  mediaStepCopy,
+  previewAcceptHint,
+  previewSummary,
+  productTypeHint,
+  resolveCategoryConfig,
+  supportStepCopy,
+  wizardNoun,
+  wizardStepCopy,
+} from "@/lib/catalog";
+import type { CategoryProductType, PreviewMediaKind } from "@/lib/catalog";
+import { getProductFilePolicy } from "@/lib/catalog/resolve-product";
 import { PricingAssistant } from "@/components/assistant/seller-intelligence";
+import { TagInput } from "@/components/seller/tag-input";
+import { buildTagSuggestions, normalizeProductTags, type MarketplaceTagRecord, type TagSuggestionContext } from "@/lib/catalog/tag-suggestions";
 import FuseButton from "./FuseButton";
 
-type Category = { id: string; name: string };
-type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">[] };
-type AssetItem = Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover">;
+type Category = { id: string; name: string; slug: string; config?: unknown };
+type EditableProduct = Product & { assets: Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover" | "mimeType">[] };
+type AssetItem = Pick<ProductAsset, "id" | "kind" | "fileName" | "sizeBytes" | "isCover" | "mimeType">;
 type ZipUploadProgress = { fileName: string; percentage: number; phase: "uploading" | "finalizing" | "complete" };
 type PendingImage = { key: string; file: File; previewUrl: string; status: "uploading" | "error" };
 type Values = {
   title: string; shortDescription: string; description: string; categoryId: string; productType: Product["productType"];
   price: number; compareAtPrice: string | number; licenseType: Product["licenseType"]; framework: string;
-  technologies: string; features: string; tags: string; requirements: string; demoUrl: string;
+  technologies: string; features: string; tags: string[]; requirements: string; demoUrl: string;
   videoUrl: string; documentationUrl: string; version: string; changelog: string; supportPeriod: string; supportInformation: string;
   documentationSummary: string;
 };
@@ -56,7 +73,7 @@ function uploadWithProgress(
   });
 }
 
-export function ProductEditor({ categories, product, initialStep = 0 }: { categories: Category[]; product?: EditableProduct; initialStep?: number }) {
+export function ProductEditor({ categories, product, initialStep = 0, marketplaceTags = [] }: { categories: Category[]; product?: EditableProduct; initialStep?: number; marketplaceTags?: MarketplaceTagRecord[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [imageUploadsPending, setImageUploadsPending] = useState(false);
@@ -81,12 +98,50 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     title: product?.title || "", shortDescription: product?.shortDescription || "", description: product?.description || "",
     categoryId: product?.categoryId || categories[0]?.id || "", productType: product?.productType || "TEMPLATE", price: product?.price || 0,
     compareAtPrice: product?.compareAtPrice ?? "", licenseType: product?.licenseType || "PERSONAL", framework: product?.framework || "",
-    technologies: (product?.technologies || []).join(", "), features: formatProductListItems(product?.features || []).join("\n"), tags: (product?.tags || []).join(", "),
+    technologies: (product?.technologies || []).join(", "), features: formatProductListItems(product?.features || []).join("\n"), tags: normalizeProductTags(product?.tags ?? []),
     requirements: formatProductListItems(product?.requirements || []).join("\n"), demoUrl: product?.demoUrl || "",
     videoUrl: product?.videoUrl || "", documentationUrl: product?.documentationUrl || "", version: product?.version || "1.0.0",
     changelog: product?.changelog || "", supportPeriod: product?.supportPeriod || "", supportInformation: product?.supportInformation || "",
     documentationSummary: product?.documentationSummary || "",
   });
+  const [attributes, setAttributes] = useState<Record<string, string>>(() => {
+    const stored = product?.attributes;
+    if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return {};
+    return Object.fromEntries(
+      Object.entries(stored as Record<string, unknown>)
+        .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    );
+  });
+  const selectedCategory = categories.find((category) => category.id === values.categoryId);
+  const categoryConfig = resolveCategoryConfig({ slug: selectedCategory?.slug ?? "", config: selectedCategory?.config });
+  const productTypeOptions = categoryConfig.productTypes;
+  const activeTypeConfig: CategoryProductType | undefined = findProductTypeConfig(categoryConfig, values.productType, attributes.mediaKind) ?? productTypeOptions[0];
+  // The resolved type config is the source of truth — values.productType can be
+  // stale when a category has several entries sharing one ProductType enum.
+  const effectiveProductType = activeTypeConfig?.productType ?? values.productType;
+  const activeSubtypeKey = attributes.mediaKind ?? activeTypeConfig?.mediaKind ?? null;
+  const activeSubtypeLabel = activeSubtypeKey ? activeTypeConfig?.label ?? null : null;
+  const isSoftwareListing = !["AUDIO", "VIDEO", "ANIMATION", "DESIGN_ASSET"].includes(effectiveProductType);
+  const previewAssets = assets.filter((asset) => asset.kind === "PREVIEW");
+  const previewAccept = categoryConfig.previewAccept;
+  const filePolicy = getProductFilePolicy({
+    productType: effectiveProductType,
+    attributes,
+    category: { slug: selectedCategory?.slug ?? "", config: selectedCategory?.config },
+  });
+  const fileAccept = filePolicy.extensions;
+  const fileAcceptLabel = fileAcceptHint(fileAccept);
+  const wizardCtx = {
+    productType: effectiveProductType,
+    mediaKind: attributes.mediaKind ?? activeTypeConfig?.mediaKind ?? null,
+    previewKind: activeTypeConfig?.previewKind ?? null,
+    fileAccept,
+  };
+  const productNoun = wizardNoun(wizardCtx);
+  const mediaCopy = mediaStepCopy(wizardCtx);
+  const filesCopy = filesStepCopy(wizardCtx);
+  const supportCopy = supportStepCopy(wizardCtx);
+  const previewSummaryCopy = previewSummary(wizardCtx);
   useEffect(() => {
     pendingImagesRef.current = pendingImages;
   }, [pendingImages]);
@@ -95,6 +150,115 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     pendingImagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl));
   }, []);
   const set = (key: keyof Values, value: string) => setValues((old) => ({ ...old, [key]: key === "price" ? Number(value) || 0 : value }));
+  const setTags = (tags: string[]) => setValues((old) => ({ ...old, tags }));
+  const setAttribute = (key: string, value: string) => setAttributes((old) => ({ ...old, [key]: value }));
+  const tagContext = useMemo<TagSuggestionContext>(() => ({
+    category: selectedCategory ? { id: selectedCategory.id, slug: selectedCategory.slug, name: selectedCategory.name } : null,
+    productType: effectiveProductType,
+    subtypeKey: activeSubtypeKey,
+    subtypeLabel: activeSubtypeLabel,
+    selectedTags: values.tags,
+    title: values.title,
+    shortDescription: values.shortDescription,
+    description: values.description,
+    framework: values.framework,
+    technologies: values.technologies,
+    features: values.features,
+    requirements: values.requirements,
+    attributes,
+    licenseType: values.licenseType,
+    demoUrl: values.demoUrl,
+    videoUrl: values.videoUrl,
+    documentationUrl: values.documentationUrl,
+    documentationSummary: values.documentationSummary,
+    marketplaceTags,
+  }), [
+    selectedCategory,
+    effectiveProductType,
+    attributes,
+    activeSubtypeKey,
+    activeSubtypeLabel,
+    values,
+    marketplaceTags,
+  ]);
+  const tagSuggestions = useMemo(() => buildTagSuggestions(tagContext), [tagContext]);
+  async function suggestTagsWithAi() {
+    const response = await fetch("/api/ai/intelligence", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        feature: "tags",
+        draft: {
+          categoryId: selectedCategory?.id ?? null,
+          categorySlug: selectedCategory?.slug ?? null,
+          categoryName: selectedCategory?.name ?? null,
+          productType: effectiveProductType,
+          subtypeKey: activeSubtypeKey,
+          subtypeLabel: activeSubtypeLabel,
+          selectedTags: values.tags,
+          title: values.title,
+          shortDescription: values.shortDescription,
+          description: values.description,
+          framework: values.framework,
+          technologies: values.technologies,
+          features: values.features,
+          requirements: values.requirements,
+          attributes,
+          licenseType: values.licenseType,
+          demoUrl: values.demoUrl,
+          videoUrl: values.videoUrl,
+          documentationUrl: values.documentationUrl,
+          documentationSummary: values.documentationSummary,
+        },
+      }),
+    });
+    const data = await response.json().catch(() => null) as { tags?: unknown; message?: string } | null;
+    if (!response.ok) throw new Error(data?.message || "Devi AI could not suggest tags.");
+    return Array.isArray(data?.tags) ? data.tags.filter((tag): tag is string => typeof tag === "string") : [];
+  }
+  const MEDIA_EXTENSIONS: Record<PreviewMediaKind, string[]> = {
+    audio: [".mp3", ".wav", ".flac", ".ogg", ".aiff"],
+    video: [".mp4", ".webm", ".mov", ".m4v"],
+    image: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"],
+    lottie: [".json"],
+    document: [],
+  };
+  const acceptedPreviewExtensions = (() => {
+    const accepted = activeTypeConfig?.acceptsPreviewMedia;
+    if (!accepted?.length || !previewAccept?.extensions.length) return previewAccept?.extensions ?? [];
+    const allowed = new Set(accepted.flatMap((kind) => MEDIA_EXTENSIONS[kind] ?? []));
+    const narrowed = previewAccept.extensions.filter((ext) => allowed.has(ext.toLowerCase()));
+    return narrowed.length ? narrowed : previewAccept.extensions;
+  })();
+  const selectCategory = (categoryId: string) => {
+    const category = categories.find((item) => item.id === categoryId);
+    const config = resolveCategoryConfig({ slug: category?.slug ?? "", config: category?.config });
+    const fallback = config.productTypes[0];
+    const stillValid = findProductTypeConfig(config, values.productType, attributes.mediaKind) ?? findProductTypeConfig(config, values.productType, null);
+    set("categoryId", categoryId);
+    // If the current product type does not exist in the new category, fall back
+    // to its first type. Other attribute values are preserved for reuse.
+    if (!stillValid && fallback) {
+      setValues((old) => ({ ...old, productType: fallback.productType }));
+      setAttributes((old) => {
+        const next = { ...old };
+        if (fallback.mediaKind) next.mediaKind = fallback.mediaKind;
+        else delete next.mediaKind;
+        return next;
+      });
+    }
+  };
+  const selectProductType = (index: number) => {
+    const option = productTypeOptions[index];
+    if (!option) return;
+    setValues((old) => ({ ...old, productType: option.productType }));
+    setAttributes((old) => {
+      const next = { ...old };
+      if (option.mediaKind) next.mediaKind = option.mediaKind;
+      else delete next.mediaKind;
+      return next;
+    });
+  };
   const normalizeListField = (key: "features" | "requirements", value: string) => {
     setValues((old) => ({ ...old, [key]: formatProductListItems([value]).join("\n") }));
   };
@@ -126,22 +290,14 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     </label>
   );
   const steps = productEditorSteps;
-  const stepDetails = [
-    { eyebrow: "Product foundation", title: "Introduce your product", description: "Start with the details buyers need to understand what you’re offering." },
-    { eyebrow: "Product information", title: "Show what it can do", description: "Describe the technology, features, and requirements clearly." },
-    { eyebrow: "Product visuals", title: "Give buyers a preview", description: "Add a cover image, up to five screenshots, or a live website preview." },
-    { eyebrow: "Your offer", title: "Set your price and license", description: "Choose a price and explain how buyers may use your product." },
-    { eyebrow: "Secure delivery", title: "Add your product files", description: "Upload the ZIP buyers will receive after a valid purchase." },
-    { eyebrow: "Buyer support", title: "Add version and support details", description: "Help buyers understand what’s included and where to get help." },
-    { eyebrow: "Final check", title: "Review your listing", description: "Make sure everything looks right before sending it to our review team." },
-  ];
+  const stepDetails = steps.map((_, index) => wizardStepCopy(index, wizardCtx));
 
   async function save(navigateAfterCreate = true) {
     if (saveInFlight.current) return saveInFlight.current;
     const saveTask = (async () => {
       setBusy(true); setMessage(""); setDuplicateProductId(null);
       try {
-        const payload = { ...values, compareAtPrice: values.compareAtPrice === "" ? null : Number(values.compareAtPrice), technologies: values.technologies.split(",").map((x) => x.trim()).filter(Boolean), features: parseProductListText(values.features), tags: values.tags.split(",").map((x) => x.trim()).filter(Boolean), requirements: parseProductListText(values.requirements) };
+        const payload = { ...values, attributes, compareAtPrice: values.compareAtPrice === "" ? null : Number(values.compareAtPrice), technologies: values.technologies.split(",").map((x) => x.trim()).filter(Boolean), features: parseProductListText(values.features), tags: normalizeProductTags(values.tags), requirements: parseProductListText(values.requirements) };
         const response = await fetch(id ? `/api/seller/products/${id}` : "/api/seller/products", { method: id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
         const data = await response.json() as { message?: string; status?: Product["status"]; product?: { id?: string; status?: Product["status"] }; existingProductId?: string };
         if (!response.ok) {
@@ -170,7 +326,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
   async function removeDraftFiles(productId: string) {
     const response = await fetch(`/api/seller/products/${productId}/assets/draft-files`, { method: "DELETE" });
     const data = await response.json() as { message?: string; deletedCount?: number };
-    if (!response.ok) throw new Error(data.message || "Could not remove ZIP files from this draft.");
+    if (!response.ok) throw new Error(data.message || "Could not remove product files from this draft.");
     setAssets((old) => old.filter((asset) => asset.kind !== "FILE"));
     setZipUploadProgress(null);
     return data.deletedCount || 0;
@@ -185,38 +341,56 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       if (productStatusRef.current === "DRAFT") await removeDraftFiles(productId);
       setPendingProductFiles([]);
       setZipUploadProgress(null);
-      setMessage(`Draft saved. It will be deleted if it is not submitted within ${productDraftRetentionDays} days. Your ZIP was not saved; choose it again when you submit.`);
+      setMessage(`Draft saved. It will be deleted if it is not submitted within ${productDraftRetentionDays} days. Your product files were not saved; choose them again when you submit.`);
       if (isNewProduct) router.replace(`/seller/products/${productId}/edit?step=${step}`, { scroll: false });
       return true;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The draft was saved, but its ZIP could not be removed.");
+      setMessage(error instanceof Error ? error.message : "The draft was saved, but its product files could not be removed.");
       return false;
     } finally {
       setBusy(false);
     }
   }
-  async function upload(kind: "IMAGE" | "FILE", file?: File, existingProductId?: string): Promise<boolean> {
+  async function upload(kind: "IMAGE" | "FILE" | "PREVIEW", file?: File, existingProductId?: string): Promise<boolean> {
     if (!file) return false;
+    if (kind === "PREVIEW") {
+      if (acceptedPreviewExtensions.length) {
+        const allowed = acceptedPreviewExtensions.some((ext) => file.name.toLowerCase().endsWith(ext.toLowerCase()));
+        if (!allowed) {
+          setMessage(`This file format is not accepted for previews. Use: ${previewAcceptHint(acceptedPreviewExtensions)}.`);
+          return false;
+        }
+      }
+      if (previewAccept && file.size > previewAccept.maxBytes) {
+        setMessage(`Preview files must be ${Math.floor(previewAccept.maxBytes / (1024 * 1024))} MB or smaller.`);
+        return false;
+      }
+      if (previewAssets.length >= (previewAccept?.maxCount ?? 0)) {
+        setMessage(`A product can have up to ${previewAccept?.maxCount ?? 0} preview files.`);
+        return false;
+      }
+    }
     if (kind === "FILE") {
       if (!file.size) {
-        setMessage("The selected ZIP is empty.");
+        setMessage("The selected file is empty.");
         return false;
       }
-      if (file.size > productZipMaxBytes) {
-        setMessage("Product ZIP files must be 200 MB or smaller.");
+      if (file.size > filePolicy.maxBytes) {
+        setMessage(`Product files must be ${Math.floor(filePolicy.maxBytes / (1024 * 1024))} MB or smaller.`);
         return false;
       }
-      if (!file.name.toLowerCase().endsWith(".zip")) {
-        setMessage("Choose a .zip product file.");
+      const allowedExt = fileAccept.some((ext) => file.name.toLowerCase().endsWith(ext.toLowerCase()));
+      if (!allowedExt) {
+        setMessage(`This file format is not accepted for this product. Use: ${fileAcceptLabel}.`);
         return false;
       }
       const currentFileCount = (productStatusRef.current === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length;
-      if (currentFileCount >= 5) {
-        setMessage("A product can have up to 5 private ZIP files.");
+      if (currentFileCount >= filePolicy.maxCount) {
+        setMessage(`A product can have up to ${filePolicy.maxCount} private product files.`);
         return false;
       }
       if (pendingProductFiles.some((pendingFile) => pendingFile.name === file.name && pendingFile.size === file.size)) {
-        setMessage("This ZIP is already selected. Choose a different file or remove the selected copy first.");
+        setMessage("This file is already selected. Choose a different file or remove the selected copy first.");
         return false;
       }
       setPendingProductFiles((old) => [...old, file]);
@@ -252,7 +426,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
         const response = await fetch(`/api/seller/products/${productId}/assets`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ uploadToken: plan.uploadToken, kind: "IMAGE" }),
+          body: JSON.stringify({ uploadToken: plan.uploadToken, kind }),
         });
         const result = await response.json() as { asset?: AssetItem; message?: string };
         if (!response.ok || !result.asset) throw new Error(result.message || "Upload could not be finalized.");
@@ -260,7 +434,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       } else {
         if (plan.mode !== "local") throw new Error("The server returned an invalid upload plan.");
         const form = new FormData();
-        form.set("kind", "IMAGE");
+        form.set("kind", kind);
         form.set("file", file);
         const response = await uploadWithProgress(
           `/api/seller/products/${productId}/assets`,
@@ -276,7 +450,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
         uploadedAsset = result.asset;
       }
       if (!uploadedAsset) throw new Error("The uploaded file could not be verified.");
-      setAssets((old) => [...old.map((asset) => uploadedAsset.isCover ? { ...asset, isCover: false } : asset), uploadedAsset]);
+      setAssets((old) => [...old.map((asset) => kind === "IMAGE" && uploadedAsset.isCover ? { ...asset, isCover: false } : asset), uploadedAsset]);
       setMessage(`${uploadedAsset.fileName} uploaded.`);
       uploadSucceeded = true;
       router.refresh();
@@ -343,7 +517,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     try {
       if (asset.kind === "FILE" && productStatusRef.current === "DRAFT") {
         await removeDraftFiles(id);
-        setMessage("The saved ZIP was removed from your draft. Select it again when you submit.");
+        setMessage("The saved file was removed from your draft. Select it again when you submit.");
         router.refresh();
         return;
       }
@@ -374,7 +548,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
       if (productStatusRef.current === "DRAFT") {
         await removeDraftFiles(productId);
         if (!filesToSubmit.length) {
-          setMessage("Draft ZIPs are not stored. Choose your ZIP again before submitting for review.");
+          setMessage("Draft product files are not stored. Choose your files again before submitting for review.");
           return;
         }
       }
@@ -394,7 +568,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
             headers?: Record<string, string>;
             message?: string;
           };
-          if (!planResponse.ok) throw new Error(plan.message || "ZIP upload could not be authorized.");
+          if (!planResponse.ok) throw new Error(plan.message || "File upload could not be authorized.");
           return plan;
         }
 
@@ -414,7 +588,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
               plan.headers || {},
               (percentage) => setZipUploadProgress({ fileName: file.name, percentage, phase: "uploading" }),
             );
-            if (uploadResponse.status < 200 || uploadResponse.status >= 300) throw new Error(`The ZIP "${file.name}" could not be uploaded to private storage.`);
+            if (uploadResponse.status < 200 || uploadResponse.status >= 300) throw new Error(`The file "${file.name}" could not be uploaded to private storage.`);
             uploadTokens.push(plan.uploadToken);
           }
           const lastFile = filesToSubmit[filesToSubmit.length - 1];
@@ -501,7 +675,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 <div>
                   <dt className="text-xs text-muted-foreground">Product files</dt>
                   <dd className="mt-1 font-semibold text-foreground">
-                    {privateFiles.length} private ZIP{privateFiles.length === 1 ? "" : "s"}
+                    {privateFiles.length} private file{privateFiles.length === 1 ? "" : "s"}
                   </dd>
                 </div>
                 <div className="col-span-2 sm:col-span-1">
@@ -523,7 +697,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No private ZIP files are attached.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">No private product files are attached.</p>
                 )}
               </div>
             </section>
@@ -583,6 +757,49 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
     );
   }
 
+  const previewFirst = ["AUDIO", "VIDEO", "ANIMATION", "IMAGE_GALLERY"].includes(String(wizardCtx.previewKind ?? ""));
+  const previewUploader = activeTypeConfig?.acceptsPreviewMedia?.length ? (
+    <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
+      <p className="text-sm font-semibold text-foreground">
+        Preview media <span className="font-normal text-muted-foreground">({previewAssets.length}/{previewAccept?.maxCount ?? 0})</span>
+      </p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        {previewFirst
+          ? `Upload a short ${productNoun} sample buyers can preview before purchasing. Preview files are public once the listing is approved — never upload your full paid product or anything with private credentials.`
+          : "Upload a short sample buyers can preview before purchasing. Preview files are public once the listing is approved; never upload your full paid product or anything with private credentials."}
+        {acceptedPreviewExtensions.length ? ` Accepted: ${previewAcceptHint(acceptedPreviewExtensions)}.` : ""}
+      </p>
+      <label className="mt-3 block">
+        <span className="sr-only">Choose preview media</span>
+        <input
+          className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
+          type="file"
+          accept={acceptedPreviewExtensions.join(",")}
+          disabled={productActionsDisabled || previewAssets.length >= (previewAccept?.maxCount ?? 0)}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            void upload("PREVIEW", file);
+          }}
+        />
+      </label>
+      {previewAssets.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {previewAssets.map((asset) => (
+            <li key={asset.id} className="flex min-w-0 items-center gap-3 rounded-xl bg-card px-3 py-2.5">
+              <Play className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-foreground">{asset.fileName}</span>
+                <span className="block text-xs text-muted-foreground">{asset.mimeType} · {(asset.sizeBytes / (1024 * 1024)).toFixed(1)} MB</span>
+              </span>
+              <button type="button" disabled={productActionsDisabled} onClick={() => void removeAsset(asset)} className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50">Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ) : null;
+
   return <section className="mx-auto max-w-6xl px-4 py-8 pb-16 sm:px-8 sm:py-12">
     <div className="relative isolate overflow-hidden rounded-[2rem] bg-primary px-6 py-8 text-primary-foreground sm:px-10 sm:py-10">
       <div className="pointer-events-none absolute -right-16 -top-32 -z-10 h-72 w-72 rounded-full border-[36px] border-border/20" />
@@ -609,7 +826,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
         <div>
           <p className="text-sm font-bold">Drafts expire after {productDraftRetentionDays} days</p>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            If you don’t submit for review, your saved product details will be deleted {productDraftRetentionDays} days after your last save. ZIP files are never kept with drafts; select your ZIP again when you’re ready to submit.
+            If you don’t submit for review, your saved product details will be deleted {productDraftRetentionDays} days after your last save. Product files are never kept with drafts; select your files again when you’re ready to submit.
           </p>
         </div>
       </div>
@@ -662,44 +879,61 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           </div>
         </div>
 
-        {step === 3 && <PricingAssistant draft={values} disabled={productActionsDisabled} apply={(price) => set("price", String(price))} />}
+        {step === 3 && <PricingAssistant draft={{ ...values, tags: values.tags.join(", ") }} disabled={productActionsDisabled} apply={(price) => set("price", String(price))} />}
         {step === 0 && (
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
-            {label("Product name", "title", "text", "A clear name for your product")}
+            {label("Product name", "title", "text", `A clear name for your ${productNoun}`)}
             {label("Short description", "shortDescription", "text", "Shown on marketplace cards")}
             <label className="block text-sm font-semibold text-foreground md:col-span-2">
               Full description
               <textarea
                 className={`${inputClass} min-h-40 resize-y`}
                 value={values.description}
-                placeholder="Explain what your product does and who it helps."
+                placeholder={`Explain what your ${productNoun} includes and who it helps.`}
                 onChange={(event) => set("description", event.target.value)}
               />
               <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Give buyers a useful overview of what they’ll receive.</span>
             </label>
             <label className="block text-sm font-semibold text-foreground">
               Category
-              <select className={inputClass} value={values.categoryId} onChange={(event) => set("categoryId", event.target.value)}>
+              <select className={inputClass} value={values.categoryId} onChange={(event) => selectCategory(event.target.value)}>
                 {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
               </select>
             </label>
             <label className="block text-sm font-semibold text-foreground">
               Product type
-              <select className={inputClass} value={values.productType} onChange={(event) => set("productType", event.target.value as Values["productType"])}>
-                {["STARTER_PROJECT", "UI_COMPONENT", "TEMPLATE", "COMPLETE_APPLICATION", "BUSINESS_SYSTEM", "SAAS", "API", "PLUGIN"].map((type) => (
-                  <option key={type} value={type}>{type.replaceAll("_", " ")}</option>
+              <select className={inputClass} value={productTypeOptions.indexOf(activeTypeConfig as CategoryProductType)} onChange={(event) => selectProductType(Number(event.target.value))}>
+                {productTypeOptions.map((option, index) => (
+                  <option key={`${option.productType}-${option.mediaKind ?? ""}`} value={index}>{option.label}</option>
                 ))}
               </select>
+              <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">{productTypeHint(wizardCtx)}</span>
             </label>
           </div>
         )}
 
         {step === 1 && (
+          <div className="space-y-5">
           <div className="grid gap-5 md:grid-cols-2">
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
-              {label("Framework", "framework", "text", "e.g. Next.js")}
-              {label("Technologies", "technologies", "text", "React, TypeScript, PostgreSQL", "Separate each technology with a comma.")}
-              {label("Tags", "tags", "text", "fintech, dashboard, starter kit", "Add a few words buyers might search for.")}
+              {isSoftwareListing && label("Framework", "framework", "text", "e.g. Next.js")}
+              {isSoftwareListing && label("Technologies", "technologies", "text", "React, TypeScript, PostgreSQL", "Separate each technology with a comma.")}
+              <div className="block text-sm font-semibold text-foreground">
+                Tags
+                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Add a few words buyers might search for. Suggestions stay optional until you select them.</span>
+                <span className="mt-2 block">
+                  <TagInput
+                    id="product-tags"
+                    value={values.tags}
+                    onChange={setTags}
+                    suggestions={tagSuggestions}
+                    maxTags={20}
+                    maxLength={80}
+                    placeholder="fintech, dashboard, starter kit"
+                    onSuggestWithAi={suggestTagsWithAi}
+                  />
+                </span>
+              </div>
             </div>
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
@@ -726,14 +960,71 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
               </label>
             </div>
           </div>
+          {activeTypeConfig && activeTypeConfig.fields.length > 0 && (
+            <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
+              <h3 className="text-sm font-semibold text-foreground">{activeTypeConfig.label} details</h3>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">These fields match the product type you selected. Only fill in what applies.</p>
+              <div className="mt-4 grid gap-5 md:grid-cols-2">
+                {activeTypeConfig.fields.map((fieldKey) => {
+                  const def = ATTRIBUTE_FIELDS[fieldKey];
+                  if (!def) return null;
+                  const value = attributes[fieldKey] ?? "";
+                  const fieldLabel = (
+                    <span className="text-sm font-semibold text-foreground">
+                      {def.label}
+                      {def.required && <span className="ml-1 text-destructive" aria-hidden="true">*</span>}
+                    </span>
+                  );
+                  const hint = def.help ? <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">{def.help}</span> : null;
+                  if (def.type === "textarea") {
+                    return (
+                      <label key={fieldKey} className="block md:col-span-2">
+                        {fieldLabel}
+                        <textarea className={`${inputClass} min-h-28 resize-y`} value={value} placeholder={def.placeholder} maxLength={def.maxLength} onChange={(event) => setAttribute(fieldKey, event.target.value)} />
+                        {hint}
+                      </label>
+                    );
+                  }
+                  if (def.type === "select") {
+                    return (
+                      <label key={fieldKey} className="block">
+                        {fieldLabel}
+                        <select className={inputClass} value={value} onChange={(event) => setAttribute(fieldKey, event.target.value)}>
+                          <option value="">Select…</option>
+                          {(def.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                        {hint}
+                      </label>
+                    );
+                  }
+                  return (
+                    <label key={fieldKey} className="block">
+                      {fieldLabel}
+                      <input
+                        className={inputClass}
+                        type={def.type === "number" ? "number" : def.type === "url" ? "url" : "text"}
+                        value={value}
+                        placeholder={def.placeholder}
+                        maxLength={def.maxLength}
+                        onChange={(event) => setAttribute(fieldKey, event.target.value)}
+                      />
+                      {hint}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          </div>
         )}
 
         {step === 2 && (
           <div className="space-y-5">
+            {previewFirst && previewUploader}
             <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/[0.03] p-4 sm:p-5">
               <label className="block text-sm font-semibold text-foreground">
-                Cover image and screenshots <span className="font-normal text-muted-foreground">({assets.filter((asset) => asset.kind === "IMAGE").length + pendingImages.length}/6)</span>
-                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">Choose up to 6 images: one cover plus 5 extra screenshots. PNG, JPEG, WebP, or GIF · Up to 10 MB each. If you add only one image, only that image will appear.</span>
+                {mediaCopy.screenshotsTitle} <span className="font-normal text-muted-foreground">({assets.filter((asset) => asset.kind === "IMAGE").length + pendingImages.length}/6)</span>
+                <span className="mt-1 block text-xs font-normal leading-5 text-muted-foreground">{mediaCopy.screenshotsHint}</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
@@ -748,25 +1039,29 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 />
               </label>
             </div>
-            <div className="grid gap-5 md:grid-cols-2">
-              <label className="block text-sm font-semibold text-foreground">
-                Demo or live website URL
-                <input
-                  className={inputClass}
-                  type="url"
-                  value={values.demoUrl}
-                  placeholder="https://your-product.com"
-                  onChange={(event) => {
-                    set("demoUrl", event.target.value);
-                    updatePreviewUrl(event.target.value);
-                  }}
-                  onBlur={(event) => updatePreviewUrl(event.currentTarget.value, true)}
-                />
-                <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">Preview updates when you finish entering the URL. If it is blank or blocked, upload a cover image above so buyers can still identify your website.</span>
-              </label>
-              {label("Optional video URL", "videoUrl", "url", "https://")}
-            </div>
-            {isPreviewableUrl(previewDemoUrl) && (
+            {(mediaCopy.showDemoUrl || mediaCopy.showVideoUrl) && (
+              <div className="grid gap-5 md:grid-cols-2">
+                {mediaCopy.showDemoUrl && (
+                  <label className="block text-sm font-semibold text-foreground">
+                    {mediaCopy.demoUrlLabel}
+                    <input
+                      className={inputClass}
+                      type="url"
+                      value={values.demoUrl}
+                      placeholder={wizardCtx.previewKind === "MOBILE_APP" ? "https://your-app-demo.com" : "https://your-product.com"}
+                      onChange={(event) => {
+                        set("demoUrl", event.target.value);
+                        updatePreviewUrl(event.target.value);
+                      }}
+                      onBlur={(event) => updatePreviewUrl(event.currentTarget.value, true)}
+                    />
+                    <span className="mt-2 block text-xs font-normal leading-5 text-muted-foreground">{mediaCopy.demoUrlHint}</span>
+                  </label>
+                )}
+                {mediaCopy.showVideoUrl && label("Optional video URL", "videoUrl", "url", "https://")}
+              </div>
+            )}
+            {mediaCopy.showDemoUrl && isPreviewableUrl(previewDemoUrl) && (
               <div className="overflow-hidden rounded-2xl border border-border bg-muted">
                 <div className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
                   <div className="min-w-0">
@@ -784,6 +1079,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 />
               </div>
             )}
+            {!previewFirst && previewUploader}
           </div>
         )}
 
@@ -817,16 +1113,19 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
         {step === 4 && (
           <div className="space-y-5">
             <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
-              <p className="text-sm font-semibold text-foreground">Private product ZIP</p>
+              <p className="text-sm font-semibold text-foreground">Private product files</p>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                ZIPs are uploaded to private storage only when you submit for review. Saving a draft keeps product details only, so you’ll need to select the ZIP again when you’re ready to submit.
+                {filesCopy.zipDescription} Files are uploaded to private storage only when you submit for review. Saving a draft keeps product details only, so you’ll need to select your files again when you’re ready to submit.
+              </p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Accepted formats: {filesCopy.acceptHint}. Include {filesCopy.includeHint}.
               </p>
               <label className="mt-4 block rounded-xl border border-dashed border-border bg-card p-4 text-sm font-semibold text-foreground">
-                Choose a ZIP file <span className="font-normal text-muted-foreground">(up to 200 MB)</span>
+                {filesCopy.zipOnly ? "Choose a ZIP file" : "Choose product files"} <span className="font-normal text-muted-foreground">({filesCopy.acceptHint}, up to {Math.floor(filePolicy.maxBytes / (1024 * 1024))} MB each)</span>
                 <input
                   className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground`}
                   type="file"
-                  accept=".zip,application/zip"
+                  accept={fileAccept.join(",")}
                   disabled={productActionsDisabled}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
@@ -835,6 +1134,9 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                   }}
                 />
               </label>
+              {!filesCopy.zipOnly && (
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">Add files one at a time — you can attach up to {filePolicy.maxCount}. Each file is checked against its real content before it is stored.</p>
+              )}
             </div>
             {zipUploadProgress && (
               <div className="rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
@@ -851,8 +1153,8 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                       {zipUploadProgress.phase === "complete"
                         ? "Upload complete"
                         : zipUploadProgress.phase === "finalizing"
-                          ? "Verifying your ZIP"
-                          : "Uploading your ZIP"}
+                          ? "Verifying your file"
+                          : "Uploading your file"}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{zipUploadProgress.fileName}</p>
                   </div>
@@ -861,7 +1163,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 <div
                   className="mt-4 h-2 overflow-hidden rounded-full bg-muted"
                   role="progressbar"
-                  aria-label={`ZIP upload progress for ${zipUploadProgress.fileName}`}
+                  aria-label={`File upload progress for ${zipUploadProgress.fileName}`}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={zipUploadProgress.percentage}
@@ -874,21 +1176,21 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 </div>
                 <p role="status" aria-live="polite" className="mt-2 text-xs leading-5 text-muted-foreground">
                   {zipUploadProgress.phase === "complete"
-                    ? "Your ZIP is privately stored and attached to this product."
+                    ? "Your file is privately stored and attached to this product."
                     : zipUploadProgress.phase === "finalizing"
-                      ? "The upload is complete. We’re verifying your ZIP before attaching it to the submission."
-                      : "Your ZIP is being sent securely. You can stay on this page while it uploads."}
+                      ? "The upload is complete. We’re verifying your file before attaching it to the submission."
+                      : "Your file is being sent securely. You can stay on this page while it uploads."}
                 </p>
               </div>
             )}
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                <h3 className="text-sm font-semibold text-foreground">ZIPs for this product</h3>
-                <p className="mt-1 text-xs text-muted-foreground">Up to five private ZIP files can be submitted with a product.</p>
+                <h3 className="text-sm font-semibold text-foreground">{filesCopy.zipOnly ? "ZIPs" : "Files"} for this product</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Up to {filePolicy.maxCount} private {filesCopy.zipOnly ? "ZIP" : "product"} file{filePolicy.maxCount === 1 ? "" : "s"} can be submitted with a product.</p>
                 </div>
               <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
-              {(productStatus === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length} / 5
+              {(productStatus === "DRAFT" ? 0 : assets.filter((asset) => asset.kind === "FILE").length) + pendingProductFiles.length} / {filePolicy.maxCount}
                 </span>
               </div>
                 {pendingProductFiles.length > 0 || assets.some((asset) => asset.kind === "FILE") ? (
@@ -916,8 +1218,8 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 </ul>
               ) : (
                 <div className="mt-4 rounded-xl border border-dashed border-border px-4 py-6 text-center">
-                <p className="text-sm font-medium text-foreground">No ZIP selected</p>
-                <p className="mt-1 text-xs text-muted-foreground">Choose the ZIP you’ll submit for review. It won’t upload while it’s a draft.</p>
+                <p className="text-sm font-medium text-foreground">{filesCopy.zipOnly ? "No ZIP selected" : "No files selected"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{filesCopy.zipOnly ? "Choose the ZIP you’ll submit for review." : "Choose the files you’ll submit for review — you can add several."} It won’t upload while it’s a draft.</p>
                 </div>
               )}
             </div>
@@ -928,7 +1230,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
           <div className="grid gap-5 md:grid-cols-2">
             <div className="space-y-5 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
               {label("Version", "version", "text", "1.0.0", "Use a version such as 1.0.0.")}
-              {label("Documentation URL", "documentationUrl", "url", "https://")}
+              {label(supportCopy.documentationLabel, "documentationUrl", "url", "https://")}
               <label className="block text-sm font-semibold text-foreground">
                 Public documentation summary
                 <textarea className={inputClass} rows={4} maxLength={4000} value={values.documentationSummary} onChange={(event) => set("documentationSummary", event.target.value)} />
@@ -950,7 +1252,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
 
         {step === 6 && (
           <div className="space-y-5">
-            <p className="text-sm leading-6 text-muted-foreground">Your product details and selected ZIP will be sent to our team together when you submit. The listing stays private until it’s approved.</p>
+            <p className="text-sm leading-6 text-muted-foreground">Your product details and selected files will be sent to our team together when you submit. The listing stays private until it’s approved.</p>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div className="rounded-2xl border border-border bg-muted/20 p-4">
                 <dt className="text-xs font-medium text-muted-foreground">Product</dt>
@@ -973,7 +1275,7 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 <dd className="mt-1 font-semibold text-foreground">{assets.some((asset) => asset.kind === "IMAGE" && asset.isCover) ? "Uploaded" : values.demoUrl ? "Live website preview" : "Required"}</dd>
               </div>
               <div className="rounded-2xl border border-border bg-muted/20 p-4">
-                <dt className="text-xs font-medium text-muted-foreground">Private ZIP</dt>
+                <dt className="text-xs font-medium text-muted-foreground">{filesCopy.zipOnly ? "Private ZIP" : "Product files"}</dt>
                 <dd className="mt-1 font-semibold text-foreground">
                   {pendingProductFiles.length
                     ? `${productStatus === "DRAFT" ? pendingProductFiles.length : assets.filter((asset) => asset.kind === "FILE").length + pendingProductFiles.length} ready to submit`
@@ -983,6 +1285,47 @@ export function ProductEditor({ categories, product, initialStep = 0 }: { catego
                 </dd>
               </div>
             </dl>
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <h3 className="text-sm font-semibold text-foreground">How buyers will see it</h3>
+              <div className="mt-3 flex items-start gap-4 rounded-xl border border-border bg-muted/30 p-4">
+                <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-muted">
+                  {(pendingImages[0]?.previewUrl || assets.find((asset) => asset.kind === "IMAGE" && asset.isCover) || assets.find((asset) => asset.kind === "IMAGE")) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={pendingImages[0]?.previewUrl ?? `/api/products/assets/${(assets.find((asset) => asset.kind === "IMAGE" && asset.isCover) ?? assets.find((asset) => asset.kind === "IMAGE"))!.id}`}
+                      alt="Listing cover"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-full w-full place-items-center text-[10px] font-semibold text-muted-foreground">No cover</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-foreground">{values.title || "Untitled product"}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {categories.find((category) => category.id === values.categoryId)?.name || "Category"} · {activeTypeConfig?.label || values.productType.toLowerCase().replaceAll("_", " ")}
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-foreground">₦{Number(values.price).toLocaleString()}</p>
+                </div>
+              </div>
+              <dl className="mt-3 space-y-2 text-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="shrink-0 font-medium text-muted-foreground">Buyer preview</dt>
+                  <dd className="text-right">
+                    <span className="font-semibold text-foreground">{previewSummaryCopy.label}</span>
+                    <span className="block text-xs text-muted-foreground">{previewSummaryCopy.detail}</span>
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="shrink-0 font-medium text-muted-foreground">Type details shown</dt>
+                  <dd className="text-right text-foreground">{Object.values(attributes).filter((value) => value.trim()).length} field{Object.values(attributes).filter((value) => value.trim()).length === 1 ? "" : "s"}</dd>
+                </div>
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="shrink-0 font-medium text-muted-foreground">Preview samples</dt>
+                  <dd className="text-right text-foreground">{previewAssets.length} file{previewAssets.length === 1 ? "" : "s"}</dd>
+                </div>
+              </dl>
+            </div>
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <h3 className="text-sm font-semibold text-foreground">Description preview</h3>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{values.description || "Add a description to preview it here."}</p>

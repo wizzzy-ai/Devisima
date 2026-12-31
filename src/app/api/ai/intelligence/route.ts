@@ -5,7 +5,7 @@ import { answerCompatibility } from "@/lib/assistant/compatibility";
 import { AssistantError } from "@/lib/assistant/provider";
 import { runCatalogDiscovery } from "@/lib/assistant/public-catalog";
 import { readAssistantJson } from "@/lib/assistant/request-body";
-import { pricingDraftSchema, getMarketplaceObservations, getMarketSuggestions, suggestPricing } from "@/lib/assistant/seller-intelligence";
+import { pricingDraftSchema, tagDraftSchema, getMarketplaceObservations, getMarketSuggestions, suggestPricing, suggestProductTags } from "@/lib/assistant/seller-intelligence";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 const question = z.string().trim().min(2).max(1200);
@@ -16,6 +16,7 @@ const inputSchema = z.discriminatedUnion("feature", [
   z.object({ feature: z.literal("discovery"), query: question, history, personalize: z.boolean().default(false), trackSearch: z.boolean().default(false) }),
   z.object({ feature: z.literal("compatibility"), slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,179}$/), question, history }),
   z.object({ feature: z.literal("pricing"), draft: pricingDraftSchema, notes }),
+  z.object({ feature: z.literal("tags"), draft: tagDraftSchema }),
   z.object({ feature: z.literal("insights"), kind: z.enum(["seller", "admin"]), period: z.string().max(8), start: day, end: day, generate: z.boolean().default(false) }),
 ]);
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     const user = await getCurrentUser();
     if (user && user.status !== "ACTIVE") return json({ message: "This account cannot use marketplace AI." }, 403);
     const requiredRole = input.feature === "insights" ? (input.kind === "admin" ? "ADMIN" : "SELLER")
-      : input.feature === "pricing" ? "SELLER" : null;
+      : input.feature === "pricing" || input.feature === "tags" ? "SELLER" : null;
     if (requiredRole && !user) return json({ message: "Sign in to use this feature." }, 401);
     if (requiredRole && user?.role !== requiredRole) return json({ message: "Your account cannot use this feature." }, 403);
 
@@ -51,6 +52,8 @@ export async function POST(request: Request) {
         return json(await answerCompatibility(input.slug, input.question, input.history, signal));
       case "pricing":
         return json(await suggestPricing(input.draft, input.notes, user!.id, signal));
+      case "tags":
+        return json(await suggestProductTags(input.draft, signal));
       case "insights": {
         const range = getAnalyticsDateRange(input.period, input.start, input.end);
         const observed = await getMarketplaceObservations(range, input.kind === "seller" ? user!.id : undefined);

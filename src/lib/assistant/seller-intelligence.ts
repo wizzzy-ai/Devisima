@@ -7,6 +7,8 @@ import { getMarketplaceSettings } from "@/lib/earnings/balance";
 import { getAnalyticsDateRange, type AnalyticsDateRange } from "@/lib/analytics/date-range";
 import { validSaleLedgerWhere } from "@/lib/analytics";
 import { MARKETPLACE_CURRENCY } from "@/lib/marketplace/config";
+import { getMarketplaceTagCatalog } from "@/lib/catalog/tag-catalog";
+import { buildTagSuggestions, normalizeProductTags, tagSearchKey, type TagSuggestionContext } from "@/lib/catalog/tag-suggestions";
 import { assistantJson, recordAssistantUsage } from "./provider";
 import { cleanEvidence, publicProductWhere } from "./public-catalog";
 import { readSearchSignals } from "./search-signals";
@@ -29,6 +31,31 @@ export const pricingDraftSchema = z.object({
 });
 
 type Draft = z.infer<typeof pricingDraftSchema>;
+
+export const tagDraftSchema = z.object({
+  categoryId: z.string().max(100).nullable().default(null),
+  categorySlug: z.string().max(100).nullable().default(null),
+  categoryName: z.string().max(160).nullable().default(null),
+  productType: z.string().max(60).nullable().default(null),
+  subtypeKey: z.string().max(80).nullable().default(null),
+  subtypeLabel: z.string().max(160).nullable().default(null),
+  selectedTags: z.array(z.string().max(80)).max(20).default([]),
+  title: z.string().max(160).default(""),
+  shortDescription: z.string().max(500).default(""),
+  description: z.string().max(16000).default(""),
+  framework: z.string().max(120).default(""),
+  technologies: z.string().max(5000).default(""),
+  features: z.string().max(10000).default(""),
+  requirements: z.string().max(10000).default(""),
+  attributes: z.record(z.string(), z.unknown()).nullable().default(null),
+  licenseType: z.string().max(40).nullable().default(null),
+  demoUrl: z.string().max(500).nullable().default(null),
+  videoUrl: z.string().max(500).nullable().default(null),
+  documentationUrl: z.string().max(500).nullable().default(null),
+  documentationSummary: z.string().max(6000).nullable().default(null),
+});
+
+type TagDraft = z.infer<typeof tagDraftSchema>;
 
 function draftEvidence(draft: Draft, notes = "") {
   return Object.fromEntries(Object.entries({ ...draft, notes }).map(([key, value]) => [key, cleanEvidence(value.trim()).slice(0, key === "description" ? 5000 : 1800)]));
@@ -82,6 +109,60 @@ export async function suggestPricing(draft: Draft, notes: string, sellerId: stri
     options: result.options.map(({ price, explanation }) => ({
       price, explanation, net: price - Math.round(price * settings.commissionRateBps / 10_000),
     })),
+  };
+}
+
+export async function suggestProductTags(draft: TagDraft, signal: AbortSignal) {
+  const marketplaceTags = draft.categoryId || draft.categorySlug
+    ? await getMarketplaceTagCatalog({ categoryId: draft.categoryId ?? undefined, categorySlug: draft.categorySlug ?? undefined, limit: 2500 })
+    : await getMarketplaceTagCatalog({ limit: 3000 });
+  const context: TagSuggestionContext = {
+    category: draft.categoryId || draft.categorySlug || draft.categoryName
+      ? { id: draft.categoryId, slug: draft.categorySlug, name: draft.categoryName }
+      : null,
+    productType: draft.productType,
+    subtypeKey: draft.subtypeKey,
+    subtypeLabel: draft.subtypeLabel,
+    selectedTags: draft.selectedTags,
+    title: draft.title,
+    shortDescription: draft.shortDescription,
+    description: draft.description,
+    framework: draft.framework,
+    technologies: draft.technologies,
+    features: draft.features,
+    requirements: draft.requirements,
+    attributes: draft.attributes,
+    licenseType: draft.licenseType,
+    demoUrl: draft.demoUrl,
+    videoUrl: draft.videoUrl,
+    documentationUrl: draft.documentationUrl,
+    documentationSummary: draft.documentationSummary,
+    marketplaceTags,
+  };
+  const candidates = buildTagSuggestions(context, 48).map(({ tag }) => tag);
+  const allowed = new Set(candidates.map(tagSearchKey));
+  if (!candidates.length) return { tags: [] as string[] };
+  const result = await assistantJson("tags", `Choose up to eight marketplace search tags from the supplied candidates for this product draft. Rank by how well each tag matches the category, subtype, title, description, declared technologies, features and metadata. Return only exact candidate strings in {tags:[string]}. Do not invent technologies, features, integrations or claims. Do not return tags already selected by the seller.`, {
+    product: {
+      category: draft.categoryName ?? draft.categorySlug,
+      productType: draft.productType,
+      subtype: draft.subtypeLabel ?? draft.subtypeKey,
+      title: cleanEvidence(draft.title),
+      shortDescription: cleanEvidence(draft.shortDescription),
+      description: cleanEvidence(draft.description).slice(0, 3500),
+      framework: cleanEvidence(draft.framework),
+      technologies: cleanEvidence(draft.technologies),
+      features: cleanEvidence(draft.features),
+      requirements: cleanEvidence(draft.requirements),
+      licenseType: draft.licenseType,
+      attributes: cleanEvidence(JSON.stringify(draft.attributes ?? {})).slice(0, 1500),
+      documentationSummary: cleanEvidence(draft.documentationSummary ?? ""),
+    },
+    candidates,
+    selectedTags: normalizeProductTags(draft.selectedTags),
+  }, z.object({ tags: z.array(z.string().trim().min(1).max(80)).max(8) }), signal);
+  return {
+    tags: normalizeProductTags(result.tags).filter((tag) => allowed.has(tagSearchKey(tag))).slice(0, 8),
   };
 }
 

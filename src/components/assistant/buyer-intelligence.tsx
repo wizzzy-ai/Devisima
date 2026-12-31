@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, Check, Package, Scale, X } from "lucide-react";
 import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 import { WebsitePreview } from "@/components/marketplace/website-preview";
+import { CardAudioPlay, CardPlayBadge } from "@/components/marketplace/card-preview-media";
 import type { AssistantProductCard } from "@/lib/assistant/public-catalog";
 import { IntelligenceButton, IntelligencePanel, IntelligenceStatus, intelligenceInput, useIntelligenceRequest } from "./intelligence-ui";
 
@@ -19,6 +20,7 @@ export function AssistantProductCards({ products }: { products: AssistantProduct
   const comparisonRows: { label: string; value: (product: AssistantProductCard) => ReactNode }[] = [
     { label: "Category", value: (product) => product.category || "Not listed" },
     { label: "Type", value: (product) => formatListingLabel(product.productType) || "Not listed" },
+    { label: "Subtype", value: (product) => product.subtype || "Not listed" },
     { label: "License", value: (product) => formatListingLabel(product.licenseType) || "Not listed" },
     {
       label: "Technology",
@@ -50,8 +52,24 @@ export function AssistantProductCards({ products }: { products: AssistantProduct
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
       {products.map((product) => {
         const selected = selectedIds.includes(product.id);
+        const mediaAsset = product.previewAssets?.find((asset) =>
+          product.previewKind === "AUDIO" ? asset.mimeType.startsWith("audio/")
+          : asset.mimeType.startsWith("video/") || asset.mimeType === "application/json",
+        );
+        const useMediaPreview = Boolean(mediaAsset) && ["AUDIO", "VIDEO", "ANIMATION"].includes(product.previewKind);
         return <article key={product.id} className="overflow-hidden rounded-xl border border-border bg-background">
-          {product.demoUrl
+          {useMediaPreview ? (
+            <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+              {product.image
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={product.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
+                : <div className="grid h-full place-items-center text-primary"><Package className="size-8" aria-hidden="true" /></div>}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+              {product.previewKind === "AUDIO" && mediaAsset?.mimeType.startsWith("audio/")
+                ? <CardAudioPlay assetId={mediaAsset.id} title={product.title} />
+                : <CardPlayBadge href={`/products/${product.slug}`} label={`Watch ${product.title} preview`} />}
+            </div>
+          ) : product.demoUrl
             ? <WebsitePreview siteUrl={product.demoUrl} title={product.title} fallbackSrcs={product.screenshots} allowInteraction className="aspect-[16/9] w-full bg-muted" />
             : product.screenshots.length
               // Catalog image URLs can be seller-supplied or served by the product asset route.

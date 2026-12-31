@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { Star, ArrowUpRight, Sparkles } from "lucide-react";
+import { Star, ArrowUpRight, Sparkles, Music, Film, Wand2, Blocks, Code2, Smartphone } from "lucide-react";
+import { CardAudioPlay, CardPlayBadge } from "@/components/marketplace/card-preview-media";
 import { ProductCardPulseHeart } from "./ProductCardPulseHeart";
 import { WishlistButton } from "@/components/products/WishlistButton";
 import { ProductType, LicenseType } from "@prisma/client";
@@ -18,6 +19,8 @@ interface ProductCardProps {
     shortDescription: string;
     images: string[];
     demoUrl: string | null;
+    previewKind?: string | null;
+    assets?: Array<{ id: string; kind: string; mimeType: string; fileName: string }>;
     price: number;
     currency?: string;
     compareAtPrice: number | null;
@@ -61,31 +64,92 @@ export function ProductCard({ product, isWishlisted }: ProductCardProps) {
   const coverImage = product.images[0];
   const previewScreenshots = [...new Set(product.images)].filter((src) => /^\/(?!\/)/.test(src) || /^https:\/\//i.test(src)).slice(0, 6);
 
+  const previewKind = product.previewKind ?? "NONE";
+  const kindMeta: Record<string, { label: string; icon: typeof Music }> = {
+    MOBILE_APP: { label: "Mobile app", icon: Smartphone },
+    AUDIO: { label: "Audio", icon: Music },
+    VIDEO: { label: "Video", icon: Film },
+    ANIMATION: { label: "Animation", icon: Wand2 },
+    IMAGE_GALLERY: { label: "Design resource", icon: Blocks },
+    CODE_DOCS: { label: "Developer tool", icon: Code2 },
+  };
+  const kindBadge = kindMeta[previewKind];
+  const previewAssets = (product.assets ?? []).filter((asset) => asset.kind === "PREVIEW");
+  const mediaAsset = previewAssets.find((asset) =>
+    previewKind === "AUDIO" ? asset.mimeType.startsWith("audio/")
+    : previewKind === "VIDEO" ? asset.mimeType.startsWith("video/")
+    : asset.mimeType.startsWith("video/") || asset.mimeType === "application/json",
+  );
+  const useMediaPreview = Boolean(mediaAsset) && ["AUDIO", "VIDEO", "ANIMATION"].includes(previewKind);
+  const showWebsitePreview = Boolean(product.demoUrl) && !useMediaPreview;
+
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[16px] border border-[#eaedea] bg-[#FFFFFF] shadow-[0_4px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(0,0,0,0.1)]">
-      {/* Browser Title Bar framing the top of screenshot */}
+      {/* Preview header bar */}
       <div className="flex h-7.5 items-center justify-between border-b border-[#edf0ee] bg-[#FFFFFF] px-3.5">
-        {/* Three tiny browser dots */}
-        <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
-        </div>
+        {kindBadge ? (
+          <>
+            <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-semibold text-[#0F4C5C]">
+              <kindBadge.icon className="h-3 w-3" /> {kindBadge.label}
+            </span>
+            <div className="mx-auto flex max-w-[65%] items-center justify-center">
+              <span className="truncate rounded bg-[#f5f6f5] px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#8b918e]">
+                {product.category.name}
+              </span>
+            </div>
+            <div className="w-[30px] shrink-0" aria-hidden="true" />
+          </>
+        ) : (
+          <>
+            {/* Three tiny browser dots */}
+            <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d0d5d2]" />
+            </div>
 
-        {/* Faint URL path */}
-        <div className="mx-auto flex max-w-[65%] items-center justify-center">
-          <span className="truncate rounded bg-[#f5f6f5] px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#8b918e]">
-            {previewAddress}
-          </span>
-        </div>
+            {/* Faint URL path */}
+            <div className="mx-auto flex max-w-[65%] items-center justify-center">
+              <span className="truncate rounded bg-[#f5f6f5] px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#8b918e]">
+                {previewAddress}
+              </span>
+            </div>
 
-        {/* Spacer to keep URL centered */}
-        <div className="w-[30px] shrink-0" aria-hidden="true" />
+            {/* Spacer to keep URL centered */}
+            <div className="w-[30px] shrink-0" aria-hidden="true" />
+          </>
+        )}
       </div>
 
-      {/* Website Preview (Top Section, edge-to-edge) */}
+      {/* Product Preview (Top Section, edge-to-edge) */}
       <div className="relative aspect-[16/10] overflow-hidden bg-[#faf8f5]">
-        {product.demoUrl ? (
+        {useMediaPreview && mediaAsset ? (
+          <div className="absolute inset-0">
+            {coverImage && coverImage !== failedCoverImage ? (
+              <Image
+                src={coverImage}
+                alt={`${product.title} cover`}
+                fill
+                unoptimized={!coverImage.startsWith("/api/products/assets/")}
+                sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+                className="object-cover object-top"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-accent/20">
+                <Sparkles className="h-6 w-6 text-primary" />
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+            {previewKind === "AUDIO" && mediaAsset.mimeType.startsWith("audio/") ? (
+              <CardAudioPlay assetId={mediaAsset.id} title={product.title} />
+            ) : (
+              <CardPlayBadge href={`/products/${product.slug}`} label={`Watch ${product.title} preview`} />
+            )}
+            <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white">
+              {kindBadge?.label ?? "Preview"}
+            </span>
+          </div>
+        ) : showWebsitePreview && product.demoUrl ? (
           <WebsitePreview siteUrl={product.demoUrl} title={product.title} fallbackSrcs={previewScreenshots} allowInteraction className="absolute inset-0 z-[1] h-full w-full" />
         ) : (
           <Link

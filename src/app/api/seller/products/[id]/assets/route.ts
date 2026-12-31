@@ -4,6 +4,9 @@ import { db } from "@/lib/db/prisma";
 import { getSellerApiUser } from "@/lib/products/access";
 import { finalizePrivateAssetUpload, hashPrivateAsset, isDirectPrivateUploadEnabled, PrivateAssetInputError, readProductAsset, removePrivateAsset, savePrivateAsset } from "@/lib/products/private-storage";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getPreviewUploadPolicy, getProductFilePolicy } from "@/lib/catalog/resolve-product";
+import { hydrateCategoryConfig } from "@/lib/catalog/subtypes";
+import { extensionAllowed } from "@/lib/products/file-signatures";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -11,7 +14,7 @@ export const maxDuration = 300;
 type Context = { params: Promise<{ id: string }> };
 const finalizeSchema = z.object({
   uploadToken: z.string().min(1).max(4096),
-  kind: z.enum(["IMAGE", "FILE"]),
+  kind: z.enum(["IMAGE", "FILE", "PREVIEW"]),
   isCover: z.boolean().optional(),
 });
 class AssetLimitError extends Error {}
@@ -22,8 +25,12 @@ export async function POST(request: Request, { params }: Context) {
   const access = await getSellerApiUser();
   if (!access.user) return access.response;
   const { id } = await params;
-  const product = await db.product.findFirst({ where: { id, sellerId: access.user.id }, include: { _count: { select: { assets: true } } } });
+  const product = await db.product.findFirst({
+    where: { id, sellerId: access.user.id },
+    include: { _count: { select: { assets: true } }, category: { select: { id: true, slug: true, config: true } } },
+  });
   if (!product) return NextResponse.json({ message: "Product not found." }, { status: 404 });
+  const hydratedCategory = await hydrateCategoryConfig(product.category);
   if (product.status === "ARCHIVED") return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
   if (product.status === "PENDING_REVIEW") {
     await db.product.update({ where: { id }, data: { status: "DRAFT", publishedAt: null, moderationNotes: null } });
@@ -44,16 +51,30 @@ export async function POST(request: Request, { params }: Context) {
   const form = directFinalize ? null : await request.formData().catch(() => null);
   const file = form?.get("file");
   const kind = directFinalize ? (parsed?.success ? parsed.data.kind : null) : form?.get("kind");
-  if ((kind !== "IMAGE" && kind !== "FILE") || (!directFinalize && !(file instanceof File))) {
-    return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
+  if ((kind !== "IMAGE" && kind !== "FILE" && kind !== "PREVIEW") || (!directFinalize && !(file instanceof File))) {
+    return NextResponse.json({ message: "Choose a valid image, preview media, or product file." }, { status: 400 });
   }
   if (kind === "FILE" && product.status === "DRAFT") {
-    return NextResponse.json({ message: "Draft ZIPs are not stored. Submit your product with the ZIP selected to upload it." }, { status: 409 });
+    return NextResponse.json({ message: "Draft product files are not stored. Submit your product with the files selected to upload them." }, { status: 409 });
+  }
+  const previewPolicy = kind === "PREVIEW"
+    ? getPreviewUploadPolicy({ productType: product.productType, attributes: product.attributes, category: hydratedCategory })
+    : null;
+  const filePolicy = kind === "FILE"
+    ? getProductFilePolicy({ productType: product.productType, attributes: product.attributes, category: hydratedCategory })
+    : null;
+  if (kind === "PREVIEW" && !directFinalize && file instanceof File) {
+    if (previewPolicy && previewPolicy.extensions.length && !extensionAllowed(file.name, previewPolicy.extensions)) {
+      return NextResponse.json({ message: "This file format is not accepted for preview uploads in this category." }, { status: 400 });
+    }
+    if (previewPolicy && file.size > previewPolicy.maxBytes) {
+      return NextResponse.json({ message: `Preview files must be ${Math.floor(previewPolicy.maxBytes / (1024 * 1024))} MB or smaller.` }, { status: 400 });
+    }
   }
   const count = await db.productAsset.count({ where: { productId: id, kind } });
-  const maximumCount = kind === "IMAGE" ? 6 : 5;
+  const maximumCount = kind === "IMAGE" ? 6 : kind === "PREVIEW" ? (previewPolicy?.maxCount ?? 0) : (filePolicy?.maxCount ?? 5);
   if (count >= maximumCount) {
-    return NextResponse.json({ message: kind === "IMAGE" ? "A product can have up to 6 images." : "A product can have up to 5 private ZIP files." }, { status: 400 });
+    return NextResponse.json({ message: kind === "IMAGE" ? "A product can have up to 6 images." : kind === "PREVIEW" ? `A product can have up to ${maximumCount} preview files.` : `A product can have up to ${maximumCount} private product files.` }, { status: 400 });
   }
 
   const limit = await checkRateLimit("assetUpload", access.user.id);
@@ -66,9 +87,9 @@ export async function POST(request: Request, { params }: Context) {
     if (directFinalize && parsed?.success) {
       stored = await finalizePrivateAssetUpload(parsed.data.uploadToken, { userId: access.user.id, resourceId: id, kind });
     } else if (file instanceof File) {
-      stored = await savePrivateAsset(file, kind);
+      stored = await savePrivateAsset(file, kind, previewPolicy ? { maxBytes: previewPolicy.maxBytes, families: previewPolicy.families } : filePolicy ? { file: { extensions: filePolicy.extensions, maxBytes: filePolicy.maxBytes } } : undefined);
     } else {
-      return NextResponse.json({ message: "Choose a valid image or ZIP file." }, { status: 400 });
+      return NextResponse.json({ message: "Choose a valid image, preview media, or product file." }, { status: 400 });
     }
   } catch (error) {
     if (error instanceof PrivateAssetInputError || (!directFinalize && error instanceof Error)) {
@@ -103,7 +124,7 @@ export async function POST(request: Request, { params }: Context) {
         throw new ProductStatusChangedError();
       }
       const currentAssetCount = await tx.productAsset.count({ where: { productId: id, kind } });
-      if (currentAssetCount >= (kind === "IMAGE" ? 6 : 5)) throw new AssetLimitError();
+      if (currentAssetCount >= (kind === "IMAGE" ? 6 : kind === "PREVIEW" ? (previewPolicy?.maxCount ?? 0) : (filePolicy?.maxCount ?? 5))) throw new AssetLimitError();
       if (kind === "FILE") {
         const fileHash = contentHash;
         if (!fileHash) throw new Error("The product file checksum could not be calculated.");
@@ -150,7 +171,7 @@ export async function POST(request: Request, { params }: Context) {
     if (error instanceof DuplicateAssetError) {
       return NextResponse.json({ message: "This product file is already attached. The duplicate was discarded." }, { status: 409 });
     }
-    if (error instanceof AssetLimitError) return NextResponse.json({ message: `A product can have up to ${kind === "IMAGE" ? "6 images" : "5 private ZIP files"}.` }, { status: 400 });
+    if (error instanceof AssetLimitError) return NextResponse.json({ message: `A product can have up to ${kind === "IMAGE" ? "6 images" : kind === "PREVIEW" ? `${previewPolicy?.maxCount ?? 0} preview files` : `${filePolicy?.maxCount ?? 5} private product files`}.` }, { status: 400 });
     if (error instanceof ProductStatusChangedError) return NextResponse.json({ message: "This product cannot accept uploads in its current status." }, { status: 409 });
     console.error("Product asset metadata save failed", error);
     return NextResponse.json({ message: "The upload could not be saved. Try again." }, { status: 500 });

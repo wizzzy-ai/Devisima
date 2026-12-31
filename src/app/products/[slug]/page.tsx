@@ -19,6 +19,9 @@ import { getProductDetailCollections, getPublicProductBySlug } from "@/lib/marke
 import { formatProductListItems } from "@/lib/products/list-format";
 import { LocalizedPrice } from "@/components/currency/CurrencyProvider";
 import { ProductCompatibility } from "@/components/assistant/buyer-intelligence";
+import { ProductMediaPreview } from "@/components/preview/product-media-preview";
+import { ATTRIBUTE_FIELDS } from "@/lib/catalog";
+import { getProductSubtypeLabel } from "@/lib/catalog/subtypes";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -27,13 +30,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const product = await getPublicProductBySlug(slug);
   if (!product) return { title: "Product not found | Devisima", robots: { index: false, follow: false } };
 
-  const cover = product.assets[0];
+  const cover = product.assets.find((asset) => asset.kind === "IMAGE");
   const image = cover ? `/api/products/assets/${cover.id}` : product.images[0];
   const title = `${product.seoTitle || product.title} | Devisima`;
   const description = product.seoDescription || product.shortDescription;
   return {
     title,
     description,
+    keywords: product.tags,
     alternates: { canonical: `/products/${product.slug}` },
     robots: { index: true, follow: true },
     openGraph: {
@@ -92,6 +96,15 @@ export default async function ProductDetailsPage({ params }: PageProps) {
   const githubUrl = safeExternalUrl(product.githubUrl);
   const features = formatProductListItems(product.features);
   const requirements = formatProductListItems(product.requirements);
+  const imageAssets = product.assets.filter((asset) => asset.kind === "IMAGE");
+  const previewAssets = product.assets.filter((asset) => asset.kind === "PREVIEW");
+  const attributes = typeof product.attributes === "object" && product.attributes !== null && !Array.isArray(product.attributes)
+    ? Object.entries(product.attributes as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim().length > 0)
+    : [];
+  const attributeEntries = attributes
+    .filter(([key]) => key !== "mediaKind" && ATTRIBUTE_FIELDS[key])
+    .map(([key, value]) => ({ key, label: ATTRIBUTE_FIELDS[key].label, value }));
+  const subtypeLabel = await getProductSubtypeLabel(product);
   const discount = product.compareAtPrice && product.compareAtPrice > product.price
     ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
     : 0;
@@ -111,7 +124,7 @@ export default async function ProductDetailsPage({ params }: PageProps) {
           </nav>
 
           <div className="grid min-w-0 items-start gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.8fr)] lg:gap-10">
-            <ProductGallery title={product.title} assets={product.assets} legacyImages={product.images} demoUrl={demoUrl} videoUrl={videoUrl} />
+            <ProductGallery title={product.title} assets={imageAssets} legacyImages={product.images} demoUrl={demoUrl} videoUrl={videoUrl} />
 
             <aside className="relative min-w-0 overflow-hidden rounded-[1.75rem] border border-[#dce8e2] bg-white p-5 shadow-[0_24px_70px_-38px_rgba(15,76,92,0.5)] sm:p-7 lg:sticky lg:top-6">
               <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0F4C5C] via-[#35D0BA] to-[#c7eadc]" />
@@ -179,6 +192,16 @@ export default async function ProductDetailsPage({ params }: PageProps) {
             </aside>
           </div>
 
+          <div className="mt-10">
+            <ProductMediaPreview
+              previewKind={product.previewKind}
+              previewAssets={previewAssets}
+              demoUrl={demoUrl}
+              title={product.title}
+              coverImage={imageAssets[0] ? `/api/products/assets/${imageAssets[0].id}` : product.images[0] ?? null}
+            />
+          </div>
+
           <div className="mt-10 grid min-w-0 gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
             <section className="min-w-0">
               <div className="border-b border-[#dce3dd] pb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0F4C5C]">Product details</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">About this product</h2></div>
@@ -192,19 +215,21 @@ export default async function ProductDetailsPage({ params }: PageProps) {
                 <div className="flex items-center gap-2"><PackageCheck className="h-5 w-5 text-[#0F4C5C]" /><h3 className="text-lg font-semibold">Product information</h3></div>
                 <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
                   <Info label="Product type" value={label(product.productType)} />
+                  {subtypeLabel && <Info label="Subtype" value={subtypeLabel} />}
                   <Info label="License" value={label(product.licenseType)} />
                   <Info label="Version" value={product.version} />
                   <Info label="Last updated" value={product.updatedAt.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })} />
                   <Info label="Digital files included" value={String(product._count.assets)} />
                   {product.framework && <Info label="Framework" value={product.framework} />}
                   {product.technologies.length > 0 && <Info label="Technologies" value={product.technologies.join(", ")} />}
+                  {attributeEntries.map((entry) => <Info key={entry.key} label={entry.label} value={entry.value} />)}
                   {product.supportPeriod && <Info label="Support period" value={product.supportPeriod} />}
                 </dl>
                 {product.supportInformation && <div className="mt-5 border-t border-[#e7ece7] pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#748077]">Support information</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#536159]">{product.supportInformation}</p></div>}
                 {product.changelog && <div className="mt-5 border-t border-[#e7ece7] pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#748077]">Changelog</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#536159]">{product.changelog}</p></div>}
                 {product.documentationSummary && <div className="mt-5 border-t border-[#e7ece7] pt-4"><h4 className="text-sm font-semibold">Documentation summary</h4><p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#536159]">{product.documentationSummary}</p></div>}
                 <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3 border-t border-[#e7ece7] pt-4"><ExternalTextLink href={docsUrl}><BookOpen className="h-4 w-4" /> Documentation</ExternalTextLink><ExternalTextLink href={githubUrl}><Code2 className="h-4 w-4" /> Source repository</ExternalTextLink></div>
-                {product.tags.length > 0 && <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e7ece7] pt-4">{product.tags.map((tag) => <span key={tag} className="rounded-full bg-[#eef4e9] px-3 py-1.5 text-xs font-medium text-[#315d4a]">#{tag}</span>)}</div>}
+                {product.tags.length > 0 && <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e7ece7] pt-4">{product.tags.map((tag) => <Link key={tag} href={`/marketplace?tag=${encodeURIComponent(tag)}`} className="rounded-full bg-[#eef4e9] px-3 py-1.5 text-xs font-medium text-[#315d4a] transition hover:bg-[#dff0e4] hover:text-[#1d4b39]">#{tag}</Link>)}</div>}
               </section>
 
               <div className="mt-8"><ProductCompatibility slug={product.slug} documentationUrl={docsUrl} /></div>

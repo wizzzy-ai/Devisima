@@ -80,6 +80,21 @@ enum ProductType {
   SAAS
   API
   PLUGIN
+  AUDIO
+  VIDEO
+  ANIMATION
+  DESIGN_ASSET
+}
+
+enum PreviewKind {
+  NONE
+  WEBSITE
+  MOBILE_APP
+  AUDIO
+  VIDEO
+  ANIMATION
+  IMAGE_GALLERY
+  CODE_DOCS
 }
 
 enum LicenseType {
@@ -96,6 +111,7 @@ enum CouponDiscountType {
 enum ProductAssetKind {
   IMAGE
   FILE
+  PREVIEW
 }
 
 enum OrderStatus {
@@ -437,15 +453,37 @@ model Category {
   slug             String           @unique
   description      String?          @db.Text
   icon             String?
+  config           Json?
   order            Int              @default(0)
   isActive         Boolean          @default(true)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   products         Product[]
   couponCategories CouponCategory[]
+  subtypes         ProductSubtype[]
 
   @@index([slug])
   @@index([isActive, order])
+}
+
+model ProductSubtype {
+  id                  String        @id @default(cuid())
+  categoryId          String
+  key                 String
+  label               String
+  productType         ProductType
+  fields              Json          @default("[]")
+  previewKind         PreviewKind?
+  acceptsPreviewMedia Json?
+  enabled             Boolean       @default(true)
+  order               Int           @default(0)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  category            Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  products            Product[]
+
+  @@unique([categoryId, key])
+  @@index([categoryId, enabled, order])
 }
 
 model Coupon {
@@ -543,6 +581,9 @@ model Product {
   currency           String              @default("NGN")
   compareAtPrice     Int?
   productType        ProductType
+  previewKind        PreviewKind         @default(NONE)
+  attributes         Json?
+  subtypeId          String?
   licenseType        LicenseType
   technologies       String[]
   features           String[]
@@ -571,6 +612,7 @@ model Product {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   category           Category            @relation(fields: [categoryId], references: [id])
+  subtype            ProductSubtype?     @relation(fields: [subtypeId], references: [id], onDelete: SetNull)
   seller             User                @relation("ProductSeller", fields: [sellerId], references: [id])
   assets             ProductAsset[]
   wishlistItems      WishlistItem[]
@@ -590,6 +632,7 @@ model Product {
   @@index([sellerId])
   @@index([isFeatured])
   @@index([productType])
+  @@index([subtypeId])
   @@index([price])
 }
 

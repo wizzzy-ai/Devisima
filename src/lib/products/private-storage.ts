@@ -6,16 +6,39 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hasZipSignature, productZipMaxBytes } from "@/lib/products/zip-upload";
+import { verifyMediaUpload, verifyProductFileUpload } from "@/lib/products/file-signatures";
 
 const maxImageBytes = 10 * 1024 * 1024;
 const maxZipBytes = productZipMaxBytes;
 const assetResponseChunkBytes = 1024 * 1024;
 const uploadExpirySeconds = 5 * 60;
 const imageExtensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
-const validStoredKey = /^(?:[0-9a-f-]{36}|pending\/[0-9a-f-]{36})\.(?:png|jpg|webp|gif|zip)$/i;
+/** MIME types allowed for public PREVIEW sample assets, mapped to stored extensions. */
+const previewMimeExtensions: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/wave": "wav",
+  "audio/flac": "flac",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+  "application/json": "json",
+  "application/zip": "zip",
+};
+const validStoredKey = /^(?:[0-9a-f-]{36}|pending\/[0-9a-f-]{36})\.[a-z0-9]{1,12}$/i;
 const storageRoot = path.resolve(/* turbopackIgnore: true */ process.env.PRIVATE_PRODUCT_STORAGE_DIR || path.join(process.cwd(), ".private-product-storage"));
 
-type AssetKind = "IMAGE" | "FILE";
+type AssetKind = "IMAGE" | "FILE" | "PREVIEW";
 export class PrivateAssetInputError extends Error {
   constructor(message: string) {
     super(message);
@@ -32,6 +55,12 @@ type UploadClaims = {
   mimeType: string;
   sizeBytes: number;
   expiresAt: number;
+  /** Detected signature families allowed for PREVIEW uploads (signed claim). */
+  families?: string[];
+  /** Per-upload size cap override for PREVIEW/FILE assets. */
+  maxBytes?: number;
+  /** Allowed extensions (with dot) for FILE product downloads (signed claim). */
+  fileExts?: string[];
 };
 
 let s3Client: S3Client | undefined;
@@ -100,6 +129,19 @@ export function sanitizePrivateAssetFileName(name: string, extension: string) {
   return path.basename(name).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || `product.${extension}`;
 }
 
+function fileExtension(name: string) {
+  const match = name.toLowerCase().match(/\.([a-z0-9]{1,8})$/);
+  return match?.[1] ?? "bin";
+}
+
+const extensionMime: Record<string, string> = Object.fromEntries(
+  Object.entries(previewMimeExtensions).map(([mime, ext]) => [ext, mime]),
+);
+
+export function previewMimeTypeForFileName(name: string) {
+  return extensionMime[fileExtension(name)] ?? "";
+}
+
 function tokenSecret() {
   const secret = process.env.AUTH_SECRET;
   if (!secret) throw new Error("AUTH_SECRET is required to sign private uploads.");
@@ -135,12 +177,21 @@ function verifyClaims(token: string): UploadClaims {
   if (
     !claims || typeof claims.userId !== "string" ||
     !(claims.resourceId === null || typeof claims.resourceId === "string") ||
-    (claims.kind !== "IMAGE" && claims.kind !== "FILE") ||
+    (claims.kind !== "IMAGE" && claims.kind !== "FILE" && claims.kind !== "PREVIEW") ||
     typeof claims.fileName !== "string" || typeof claims.mimeType !== "string" ||
     !Number.isSafeInteger(claims.sizeBytes) || !Number.isSafeInteger(claims.expiresAt) ||
     !validStoredKey.test(claims.key) || !claims.key.startsWith("pending/") ||
     claims.expiresAt <= Date.now()
   ) {
+    throw new PrivateAssetInputError("The upload authorization is invalid or expired.");
+  }
+  if (claims.families !== undefined && (!Array.isArray(claims.families) || claims.families.some((f) => typeof f !== "string"))) {
+    throw new PrivateAssetInputError("The upload authorization is invalid or expired.");
+  }
+  if (claims.fileExts !== undefined && (!Array.isArray(claims.fileExts) || claims.fileExts.some((e) => typeof e !== "string" || !/^\.[a-z0-9]{1,10}$/i.test(e)))) {
+    throw new PrivateAssetInputError("The upload authorization is invalid or expired.");
+  }
+  if (claims.maxBytes !== undefined && (typeof claims.maxBytes !== "number" || !Number.isSafeInteger(claims.maxBytes) || claims.maxBytes <= 0)) {
     throw new PrivateAssetInputError("The upload authorization is invalid or expired.");
   }
   return claims;
@@ -153,18 +204,50 @@ export async function createPrivateAssetUpload(input: {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  preview?: { families: string[]; maxBytes: number };
+  file?: { extensions: string[]; maxBytes: number };
 }) {
   const store = getS3Store();
   if (!store) return null;
 
-  const extension = input.kind === "IMAGE" ? imageExtensions[input.mimeType] : input.mimeType === "application/zip" ? "zip" : undefined;
-  const maximum = input.kind === "IMAGE" ? maxImageBytes : maxZipBytes;
-  if (!extension) throw new PrivateAssetInputError(input.kind === "IMAGE" ? "Upload a PNG, JPEG, WebP, or GIF image." : "Upload a valid .zip product file.");
-  if (input.kind === "FILE" && !input.fileName.toLowerCase().endsWith(".zip")) {
-    throw new PrivateAssetInputError("Upload a valid .zip product file.");
+  const fileExt = `.${fileExtension(input.fileName)}`;
+  const extension = input.kind === "IMAGE"
+    ? imageExtensions[input.mimeType]
+    : input.kind === "PREVIEW"
+      ? previewMimeExtensions[input.mimeType.toLowerCase()]
+      : input.kind === "FILE"
+        ? (input.file?.extensions.includes(fileExt) ? fileExtension(input.fileName) : undefined)
+        : input.mimeType === "application/zip" ? "zip" : undefined;
+  const maximum = input.kind === "IMAGE" ? maxImageBytes : input.kind === "PREVIEW" ? (input.preview?.maxBytes ?? maxZipBytes) : (input.file?.maxBytes ?? maxZipBytes);
+  if (!extension) {
+    throw new PrivateAssetInputError(
+      input.kind === "IMAGE"
+        ? "Upload a PNG, JPEG, WebP, or GIF image."
+        : input.kind === "PREVIEW"
+          ? "Upload a supported preview media file (audio, video, image, or Lottie JSON)."
+          : input.file?.extensions.length
+            ? `Upload a supported product file (${input.file.extensions.join(", ")}).`
+            : "Upload a valid .zip product file.",
+    );
+  }
+  if (input.kind === "FILE" && !input.file?.extensions.includes(fileExt)) {
+    throw new PrivateAssetInputError(
+      input.file?.extensions.length
+        ? `This file format is not accepted for this product. Use: ${input.file.extensions.join(", ")}.`
+        : "Upload a valid .zip product file.",
+    );
+  }
+  if (input.kind === "PREVIEW" && input.preview?.families?.length === 0) {
+    throw new PrivateAssetInputError("This product type does not accept preview media uploads.");
   }
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > maximum) {
-    throw new PrivateAssetInputError(input.kind === "IMAGE" ? "Images must be 10 MB or smaller." : "Product ZIP files must be 200 MB or smaller.");
+    throw new PrivateAssetInputError(
+      input.kind === "IMAGE"
+        ? "Images must be 10 MB or smaller."
+        : input.kind === "PREVIEW"
+          ? `Preview files must be ${Math.floor(maximum / (1024 * 1024))} MB or smaller.`
+          : `Product files must be ${Math.floor(maximum / (1024 * 1024))} MB or smaller.`,
+    );
   }
   const key = `pending/${randomUUID()}.${extension}`;
   const claims: UploadClaims = {
@@ -173,9 +256,11 @@ export async function createPrivateAssetUpload(input: {
     resourceId: input.resourceId,
     kind: input.kind,
     fileName: sanitizePrivateAssetFileName(input.fileName, extension),
-    mimeType: input.mimeType,
+    mimeType: input.mimeType || "application/octet-stream",
     sizeBytes: input.sizeBytes,
     expiresAt: Date.now() + uploadExpirySeconds * 1000,
+    ...(input.kind === "PREVIEW" && input.preview ? { families: input.preview.families, maxBytes: input.preview.maxBytes } : {}),
+    ...(input.kind === "FILE" && input.file ? { fileExts: input.file.extensions, maxBytes: input.file.maxBytes } : {}),
   };
   const uploadUrl = await getSignedUrl(
     store.client,
@@ -202,18 +287,52 @@ export async function finalizePrivateAssetUpload(
   if (!store) throw new PrivateAssetInputError("Direct uploads are not enabled.");
 
   const head = await store.client.send(new HeadObjectCommand({ Bucket: store.bucket, Key: claims.key }));
-  const maximum = claims.kind === "IMAGE" ? maxImageBytes : maxZipBytes;
+  const maximum = claims.kind === "IMAGE" ? maxImageBytes : (claims.maxBytes ?? maxZipBytes);
   if (!Number.isSafeInteger(head.ContentLength) || head.ContentLength !== claims.sizeBytes || head.ContentLength > maximum) {
     await removePrivateAsset(claims.key);
-    throw new PrivateAssetInputError(claims.kind === "IMAGE" ? "The uploaded image size did not match the authorized size." : "The uploaded ZIP size did not match the authorized size.");
+    throw new PrivateAssetInputError(
+      claims.kind === "IMAGE"
+        ? "The uploaded image size did not match the authorized size."
+        : claims.kind === "PREVIEW" || claims.kind === "FILE"
+          ? "The uploaded file size did not match the authorized size."
+          : "The uploaded file size did not match the authorized size.",
+    );
   }
 
-  const range = await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: claims.key, Range: "bytes=0-15" }));
+  const isPreview = claims.kind === "PREVIEW";
+  const isFile = claims.kind === "FILE";
+  const rangeBytes = isPreview || isFile ? "bytes=0-4095" : "bytes=0-15";
+  const range = await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: claims.key, Range: rangeBytes }));
   const signatureBytes = range.Body ? await range.Body.transformToByteArray() : new Uint8Array();
-  const detectedMime = claims.kind === "IMAGE" ? detectImageMime(signatureBytes) : hasZipSignature(signatureBytes) ? "application/zip" : null;
-  if (!detectedMime || detectedMime !== claims.mimeType) {
+  let detectedMime: string | null = null;
+  if (claims.kind === "IMAGE") {
+    detectedMime = detectImageMime(signatureBytes);
+    if (detectedMime !== claims.mimeType) detectedMime = null;
+  } else if (isPreview) {
+    const verification = verifyMediaUpload(signatureBytes, claims.mimeType, claims.families ?? []);
+    if (verification.ok && verification.detected) detectedMime = verification.detected.mimeType;
+  } else if (isFile) {
+    const fileExt = `.${fileExtension(claims.fileName)}`;
+    if (claims.fileExts?.length && !claims.fileExts.includes(fileExt)) {
+      await removePrivateAsset(claims.key);
+      throw new PrivateAssetInputError(`This file format is not accepted for this product. Use: ${claims.fileExts.join(", ")}.`);
+    }
+    const verification = verifyProductFileUpload(signatureBytes, claims.fileName);
+    if (verification.ok) detectedMime = verification.mimeType;
+  } else {
+    detectedMime = hasZipSignature(signatureBytes) ? "application/zip" : null;
+  }
+  if (!detectedMime || (claims.kind !== "PREVIEW" && claims.kind !== "FILE" && detectedMime !== claims.mimeType)) {
     await removePrivateAsset(claims.key);
-    throw new PrivateAssetInputError(claims.kind === "IMAGE" ? "Upload a valid image that matches its declared format." : "Upload a valid .zip product file.");
+    throw new PrivateAssetInputError(
+      claims.kind === "IMAGE"
+        ? "Upload a valid image that matches its declared format."
+        : isPreview
+          ? "Upload a valid preview media file that matches its declared format."
+          : isFile
+            ? "Upload a valid product file that matches its declared format."
+            : "Upload a valid .zip product file.",
+    );
   }
   const imageData = claims.kind === "IMAGE"
     ? await store.client.send(new GetObjectCommand({ Bucket: store.bucket, Key: claims.key })).then((response) => response.Body ? response.Body.transformToByteArray() : null)
@@ -229,7 +348,7 @@ export async function finalizePrivateAssetUpload(
     CopySource: copySource,
     ContentType: detectedMime,
     MetadataDirective: "REPLACE",
-    CacheControl: claims.kind === "IMAGE" ? "public, max-age=300" : "private, no-store",
+    CacheControl: claims.kind === "FILE" ? "private, no-store" : "public, max-age=300",
   }));
   await store.client.send(new DeleteObjectCommand({ Bucket: store.bucket, Key: claims.key }))
     .catch((error) => console.error("Failed to remove finalized upload staging object", error));
@@ -242,7 +361,7 @@ export async function finalizePrivateAssetUpload(
   };
 }
 
-export async function savePrivateAsset(file: File, kind: AssetKind) {
+export async function savePrivateAsset(file: File, kind: AssetKind, options?: { maxBytes?: number; families?: string[]; file?: { extensions: string[]; maxBytes: number } }) {
   if (!file.size) throw new PrivateAssetInputError("The selected file is empty.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   let mimeType: string;
@@ -254,11 +373,30 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
     if (!detected) throw new PrivateAssetInputError("Upload a valid PNG, JPEG, WebP, or GIF image.");
     extension = imageExtensions[detected];
     mimeType = detected;
+  } else if (kind === "PREVIEW") {
+    const maximum = options?.maxBytes ?? maxZipBytes;
+    if (file.size > maximum) throw new PrivateAssetInputError(`Preview files must be ${Math.floor(maximum / (1024 * 1024))} MB or smaller.`);
+    const claimed = file.type || previewMimeTypeForFileName(file.name) || "";
+    const verification = verifyMediaUpload(bytes, claimed, options?.families ?? []);
+    if (!verification.ok || !verification.detected) {
+      throw new PrivateAssetInputError(verification.reason ?? "Upload a valid preview media file.");
+    }
+    extension = previewMimeExtensions[verification.detected.mimeType] ?? previewMimeExtensions[claimed] ?? fileExtension(file.name);
+    mimeType = verification.detected.mimeType;
   } else {
-    if (file.size > maxZipBytes) throw new PrivateAssetInputError("Product ZIP files must be 200 MB or smaller.");
-    if (!file.name.toLowerCase().endsWith(".zip") || !hasZipSignature(bytes)) throw new PrivateAssetInputError("Upload a valid .zip product file.");
-    extension = "zip";
-    mimeType = "application/zip";
+    const filePolicy = options?.file;
+    const maximum = filePolicy?.maxBytes ?? maxZipBytes;
+    if (file.size > maximum) throw new PrivateAssetInputError(`Product files must be ${Math.floor(maximum / (1024 * 1024))} MB or smaller.`);
+    const ext = `.${fileExtension(file.name)}`;
+    if (filePolicy?.extensions.length && !filePolicy.extensions.includes(ext)) {
+      throw new PrivateAssetInputError(`This file format is not accepted for this product. Use: ${filePolicy.extensions.join(", ")}.`);
+    }
+    const verification = verifyProductFileUpload(bytes, file.name);
+    if (!verification.ok || !verification.mimeType) {
+      throw new PrivateAssetInputError(verification.reason ?? "Upload a valid product file.");
+    }
+    extension = fileExtension(file.name);
+    mimeType = verification.mimeType;
   }
 
   const storageKey = `${randomUUID()}.${extension}`;
@@ -269,7 +407,7 @@ export async function savePrivateAsset(file: File, kind: AssetKind) {
       Key: storageKey,
       Body: bytes,
       ContentType: mimeType,
-      CacheControl: kind === "IMAGE" ? "public, max-age=300" : "private, no-store",
+      CacheControl: kind === "FILE" ? "private, no-store" : "public, max-age=300",
     }));
   } else {
     await mkdir(storageRoot, { recursive: true });
